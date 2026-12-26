@@ -1,6 +1,7 @@
 import './ui/styles.css';
 
 import { ALL_MOUNTAINS, getMountainById, getNextMountain } from './mountains/index';
+import { getSummitPanorama } from './mountains/summitViews';
 import { ClimbEngine } from './core/engine';
 import { InputController } from './core/controls';
 import { computeOnboardingCue } from './core/onboarding';
@@ -130,6 +131,8 @@ class CimasApp {
   private lastSummitReport: SummitReport | null = null;
   private lastFallReport: FallReport | null = null;
   private doubleCoinsClaimedForRun = false;
+  private summitPanoramaActive = false;
+  private summitPanoramaElapsedSec = 0;
   private lastFrameMs = 0;
   private rafId = 0;
 
@@ -309,6 +312,42 @@ class CimasApp {
       }),
       getMountains: () => ALL_MOUNTAINS.map((m) => ({ id: m.id, name: m.name, elevation: m.summitElevationM })),
       startClimb: (id: string, daily = false) => this.startClimb(id, daily),
+      previewSummit: (mountainId?: string) => {
+        const target = mountainId ? getMountainById(mountainId) ?? this.activeMountain : this.activeMountain;
+        this.activeMountain = target;
+        this.titleActive = false;
+        this.shell.hideTitle();
+        this.shell.closeSheet();
+        this.cinematics.cancel();
+        this.engine.paused = true;
+        this.summitPanoramaActive = true;
+        this.summitPanoramaElapsedSec = 0;
+        this.hud.setHudVisible(false);
+        const panorama = getSummitPanorama(target.id);
+        const vistaSubtitle = this.lang === 'es' ? panorama.vistaTitleEs : panorama.vistaTitleEn;
+        const previewReport: SummitReport = {
+          mountainId: target.id,
+          mountainName: target.name,
+          summitElevationM: target.summitElevationM,
+          timeSec: Math.max(42.3, target.estimatedTimeSec * 0.72),
+          previousBestSec: null,
+          isNewRecord: true,
+          falls: 1,
+          jumps: target.holds.length,
+          perfectGrabs: Math.max(5, Math.floor(target.holds.length * 0.48)),
+          nearMisses: 2,
+          collectiblesFound: target.collectibles.slice(0, 1).map((c) => c.id),
+          faunaSpotted: target.fauna.slice(0, 1).map((f) => f.id),
+          coinsEarned: target.summitReward.coins,
+          leaguePointsEarned: 120,
+          seasonXpEarned: 95,
+          isDaily: false,
+          dateIso: new Date().toISOString(),
+          ghostCode: '',
+        };
+        this.lastSummitReport = previewReport;
+        this.hud.showSummitOverlay(previewReport, '', false, Boolean(getNextMountain(target.id)), this.lang, vistaSubtitle);
+      },
     };
 
     this.registerServiceWorker();
@@ -690,13 +729,19 @@ class CimasApp {
 
     const canDoubleAd = canShowRewardedAd(this.save, this.todayKey);
     const hasNext = Boolean(getNextMountain(this.activeMountain.id));
+    const panorama = getSummitPanorama(this.activeMountain.id);
+    const vistaSubtitle = this.lang === 'es' ? panorama.vistaTitleEs : panorama.vistaTitleEn;
     const presentSummitOverlay = () => {
+      this.summitPanoramaActive = true;
+      this.summitPanoramaElapsedSec = 0;
+      this.hud.setHudVisible(false);
       this.hud.showSummitOverlay(
         enrichedReport,
         this.lastSummitPostcardUrl,
         canDoubleAd,
         hasNext,
-        this.lang
+        this.lang,
+        vistaSubtitle
       );
     };
 
@@ -740,6 +785,7 @@ class CimasApp {
   private dismissTitleAndPlay(): void {
     this.sound.unlock();
     this.titleActive = false;
+    this.summitPanoramaActive = false;
     this.shell.hideTitle();
     this.shell.closeSheet();
     this.hud.setHudVisible(true);
@@ -777,6 +823,7 @@ class CimasApp {
     }
 
     this.titleActive = false;
+    this.summitPanoramaActive = false;
     this.shell.hideTitle();
     this.shell.closeSheet();
     this.hud.hideOverlays();
@@ -807,7 +854,9 @@ class CimasApp {
   private retryStart(): void {
     this.sound.unlock();
     this.sound.play('ui_click');
+    this.summitPanoramaActive = false;
     this.hud.hideOverlays();
+    this.hud.setHudVisible(true);
     this.effects.clear();
     this.input.reset();
     this.cinematics.cancel();
@@ -818,7 +867,9 @@ class CimasApp {
   private retryCheckpoint(): void {
     this.sound.unlock();
     this.sound.play('rope_catch');
+    this.summitPanoramaActive = false;
     this.hud.hideOverlays();
+    this.hud.setHudVisible(true);
     this.effects.clear();
     this.input.reset();
     this.cinematics.cancel();
@@ -907,6 +958,7 @@ class CimasApp {
 
   private openMenu(tab?: string): void {
     this.sound.play('ui_click');
+    this.summitPanoramaActive = false;
     this.hud.hideOverlays();
     this.engine.paused = true;
     this.refreshShell();
@@ -1245,6 +1297,10 @@ class CimasApp {
       this.cinematics.update(rawDt);
     }
 
+    if (this.summitPanoramaActive && !this.shell.isSheetOpen()) {
+      this.summitPanoramaElapsedSec += rawDt;
+    }
+
     const introBlockingSim = this.cinematics.getActiveKind() === 'mountain_intro';
 
     // Freeze live simulation while on Title Screen, Menu Sheets, or First-Time Intro sweep
@@ -1301,9 +1357,16 @@ class CimasApp {
       trajectoryPoints: this.engine.aim.valid ? this.engine.getTrajectoryPreview(13) : undefined,
       isTitlePreview: this.titleActive || introBlockingSim,
       cinematic: cinematicState,
+      summitPanorama: this.summitPanoramaActive
+        ? {
+            elapsedSec: this.summitPanoramaElapsedSec,
+            lang: this.lang,
+            flagColors: getFlagColorsForMountain(this.save, this.activeMountain),
+          }
+        : null,
     });
 
-    if (!this.titleActive && !this.shell.isSheetOpen()) {
+    if (!this.titleActive && !this.shell.isSheetOpen() && !this.summitPanoramaActive) {
       const section = this.engine.getCurrentSection();
       this.hud.updateLiveHud({
         altitudeM: this.engine.getAltitudeM(),

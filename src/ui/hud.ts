@@ -426,17 +426,18 @@ export class HudController {
 
   public showSummitOverlay(
     report: SummitReport,
-    postcardDataUrl: string,
+    _postcardDataUrl: string,
     canDoubleCoinsAd: boolean,
     hasNextMountain: boolean,
-    lang: Lang
+    lang: Lang,
+    vistaSubtitle?: string
   ): void {
     this.lastLang = lang;
 
     this.overlaySlot.dataset.overlay = 'summit';
     this.overlaySlot.innerHTML = `
-      <div class="hud-overlay" role="dialog" aria-modal="true" aria-label="${escapeHtml(t(lang, 'summit.title'))}">
-        <div class="overlay-card">
+      <div class="hud-overlay hud-overlay--summit" role="dialog" aria-modal="true" aria-label="${escapeHtml(t(lang, 'summit.title'))}">
+        <header class="summit-glass-header">
           <div class="overlay-head">
             <div>
               <div class="overlay-kicker overlay-kicker--gold">
@@ -458,25 +459,26 @@ export class HudController {
                 : ''
             }
           </div>
-
           ${
-            postcardDataUrl
-              ? `<div class="summit-postcard-wrap">
-                   <img class="summit-postcard-img" src="${escapeHtml(postcardDataUrl)}" alt="${escapeHtml(report.mountainName)}" />
-                 </div>`
+            vistaSubtitle
+              ? `<p class="summit-vista-caption">${escapeHtml(vistaSubtitle)}</p>`
               : ''
           }
+        </header>
 
+        <div class="summit-vista-spacer" aria-hidden="true"></div>
+
+        <section class="summit-glass-panel">
           <div class="overlay-stats-grid">
-            <div class="stat-chip">
+            <div class="stat-chip stat-chip--glass">
               <span class="stat-chip-label">${escapeHtml(t(lang, 'summit.time'))}</span>
               <span class="stat-chip-value tabular">${escapeHtml(formatTime(report.timeSec))}</span>
             </div>
-            <div class="stat-chip">
+            <div class="stat-chip stat-chip--glass">
               <span class="stat-chip-label">${escapeHtml(t(lang, 'summit.falls'))}</span>
               <span class="stat-chip-value tabular">${report.falls}</span>
             </div>
-            <div class="stat-chip">
+            <div class="stat-chip stat-chip--glass">
               <span class="stat-chip-label">${escapeHtml(t(lang, 'summit.perfects'))}</span>
               <span class="stat-chip-value tabular">${report.perfectGrabs}</span>
             </div>
@@ -501,7 +503,7 @@ export class HudController {
           <div class="btn-stack">
             ${
               canDoubleCoinsAd && report.coinsEarned > 0
-                ? `<button type="button" class="btn btn-emerald" data-action="double-coins">
+                ? `<button type="button" class="btn btn-emerald btn-sm" data-action="double-coins">
                      <span>${escapeHtml(t(lang, 'summit.doubleCoinsAd', { n: report.coinsEarned }))}</span>
                    </button>`
                 : ''
@@ -538,7 +540,7 @@ export class HudController {
               </button>
             </div>
           </div>
-        </div>
+        </section>
       </div>
     `;
 

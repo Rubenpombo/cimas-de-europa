@@ -620,6 +620,138 @@ input:focus-visible {
   color: var(--text-primary);
 }
 
+/* ===== OVERLAY DE CUMBRE: PANORAMA VIVO + CRISTAL SEMITRANSPARENTE ===== */
+.hud-overlay--summit {
+  justify-content: space-between;
+  padding: calc(var(--safe-top) + 10px) 14px calc(var(--safe-bottom) + 12px);
+  background: linear-gradient(
+    180deg,
+    rgba(8, 13, 22, 0.24) 0%,
+    rgba(8, 13, 22, 0) 20%,
+    rgba(8, 13, 22, 0) 60%,
+    rgba(8, 13, 22, 0.36) 100%
+  );
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  gap: 6px;
+}
+
+.summit-glass-header {
+  width: 100%;
+  background: rgba(11, 18, 30, 0.34);
+  border: 1px solid rgba(244, 240, 230, 0.22);
+  border-top: 2px solid rgba(244, 190, 60, 0.7);
+  border-radius: 15px;
+  padding: 10px 13px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.20);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.56);
+}
+
+.summit-vista-caption {
+  margin: 4px 0 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(241, 245, 249, 0.90);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.summit-vista-caption::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-gold);
+  flex-shrink: 0;
+  box-shadow: 0 0 8px rgba(244, 190, 60, 0.7);
+}
+
+.summit-vista-spacer {
+  flex: 1 1 auto;
+  min-height: 200px;
+  pointer-events: none;
+}
+
+.summit-glass-panel {
+  width: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+  background: rgba(11, 18, 30, 0.36);
+  border: 1px solid rgba(244, 240, 230, 0.22);
+  border-radius: 16px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 238, 0.14),
+    0 12px 32px rgba(0, 0, 0, 0.30);
+}
+
+.summit-glass-panel .btn-stack {
+  gap: 6px;
+}
+
+.summit-glass-panel .btn-primary--hero {
+  min-height: 46px;
+  font-size: 15.5px;
+}
+
+.summit-glass-panel .btn-sm {
+  min-height: 38px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.stat-chip--glass {
+  padding: 6px 9px;
+  background: rgba(11, 18, 30, 0.30);
+  border-color: rgba(244, 240, 230, 0.18);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.50);
+}
+
+.summit-glass-panel .reward-pill {
+  padding: 4px 9px;
+  font-size: 11px;
+  background: rgba(11, 18, 30, 0.34);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+.summit-glass-panel .btn-secondary {
+  background: rgba(22, 34, 52, 0.44);
+  border-color: rgba(244, 236, 218, 0.24);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.summit-glass-panel .btn-accent {
+  background: rgba(44, 126, 178, 0.32);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.summit-glass-panel .btn-emerald {
+  background: rgba(30, 128, 78, 0.34);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.summit-glass-panel .btn-ghost {
+  background: rgba(11, 18, 30, 0.28);
+  border-color: rgba(244, 236, 218, 0.28);
+  color: rgba(246, 243, 235, 0.92);
+}
+
 .reward-strip {
   display: flex;
   flex-wrap: wrap;
@@ -1440,60 +1572,112 @@ input:focus-visible {
   color: #1c1304;
 }
 
-/* Tarjeta de Cumbre (14 montañas con silueta topográfica propia) */
+/* Tarjeta de Cumbre (14 montañas con banner panorámico único y ficha desplegable) */
 .peak-card {
-  gap: 10px;
-  padding-top: 10px;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
 }
 
-.peak-topo-strip {
+.peak-hero-banner {
   position: relative;
-  height: 44px;
-  border-radius: 8px;
+  height: 124px;
+  width: 100%;
   overflow: hidden;
-  border: 1px solid rgba(244, 236, 218, 0.14);
   background: #0d1626;
 }
 
-.peak-topo-svg {
+.peak-hero-svg {
   width: 100%;
   height: 100%;
   display: block;
 }
 
-.peak-topo-tag {
+.peak-hero-scrim {
   position: absolute;
-  top: 5px;
-  left: 8px;
-  padding: 2px 7px;
-  border-radius: 5px;
-  background: rgba(10, 16, 27, 0.78);
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 13, 22, 0.44) 0%,
+    rgba(8, 13, 22, 0.04) 36%,
+    rgba(8, 13, 22, 0.86) 100%
+  );
+}
+
+.peak-hero-top {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.peak-hero-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.peak-hero-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.peak-hero-stars {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(10, 16, 27, 0.68);
   border: 1px solid rgba(244, 236, 218, 0.14);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+.peak-hero-pill {
+  padding: 2.5px 7px;
+  border-radius: 6px;
+  background: rgba(10, 16, 27, 0.68);
+  border: 1px solid rgba(244, 236, 218, 0.18);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: #d6e8f8;
+  color: #e2eefc;
 }
 
-.peak-topo-elev {
-  position: absolute;
-  top: 5px;
-  right: 8px;
-  padding: 2px 7px;
-  border-radius: 5px;
-  background: rgba(10, 16, 27, 0.84);
-  border: 1px solid rgba(244, 190, 60, 0.42);
+.peak-hero-pill--emerald {
+  background: rgba(16, 92, 56, 0.82);
+  border-color: rgba(74, 222, 128, 0.5);
+  color: #dcfce7;
+}
+
+.peak-hero-pill--elev {
+  background: rgba(10, 16, 27, 0.78);
+  border-color: rgba(244, 190, 60, 0.5);
   font-size: 11px;
   font-weight: 900;
   color: var(--accent-gold);
 }
 
-.peak-card-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
+.peak-hero-bottom {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 9px;
+  pointer-events: none;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.72);
 }
 
 .peak-order {
@@ -1504,17 +1688,25 @@ input:focus-visible {
 }
 
 .peak-name {
-  margin: 1px 0 0;
+  margin: 0;
   font-family: var(--font-display);
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.15;
+  color: #f8fafc;
 }
 
 .peak-local {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
-  color: var(--text-muted);
+  color: rgba(226, 232, 240, 0.8);
+}
+
+.peak-hero-range {
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(226, 232, 240, 0.86);
 }
 
 .peak-region {
@@ -1539,11 +1731,94 @@ input:focus-visible {
   align-items: center;
   gap: 2px;
   color: var(--accent-gold);
-  margin-top: 2px;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85));
 }
 
 .star-off {
-  opacity: 0.24;
+  opacity: 0.28;
+}
+
+.peak-body-compact {
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.peak-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.peak-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.peak-mech-chip {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+
+.peak-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.peak-info-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: rgba(15, 25, 40, 0.56);
+  border: 1px solid rgba(244, 236, 218, 0.2);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.peak-info-btn:hover,
+.peak-info-btn.is-open {
+  background: rgba(99, 199, 247, 0.14);
+  border-color: rgba(99, 199, 247, 0.45);
+  color: var(--accent-cyan);
+}
+
+.peak-info-drawer {
+  margin-top: 2px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: rgba(9, 15, 26, 0.72);
+  border: 1px solid rgba(244, 236, 218, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: overlaySnapIn 120ms ease-out;
+}
+
+.peak-drawer-local {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
 }
 
 .peak-note {
@@ -1556,15 +1831,7 @@ input:focus-visible {
 .peak-protected {
   font-size: 11px;
   color: var(--accent-emerald);
-  font-weight: 600;
-}
-
-.peak-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-top: 2px;
+  font-weight: 700;
 }
 
 /* Racha y Escudo de Día Perdonado */

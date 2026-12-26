@@ -122,6 +122,8 @@ export const STRINGS: Record<Lang, Record<string, string>> = {
     'peaks.mechanic': 'Rasgo alpino',
     'peaks.difficulty': 'Dificultad {n}/5',
     'peaks.estTime': '~{min} min',
+    'peaks.infoToggle': 'Ficha',
+    'peaks.infoClose': 'Ocultar',
 
     // Mecánicas características
     'mechanic.volcanic_thermal': 'Térmicas volcánicas',
@@ -389,6 +391,8 @@ export const STRINGS: Record<Lang, Record<string, string>> = {
     'peaks.mechanic': 'Alpine feature',
     'peaks.difficulty': 'Difficulty {n}/5',
     'peaks.estTime': '~{min} min',
+    'peaks.infoToggle': 'Info',
+    'peaks.infoClose': 'Hide',
 
     // Signature mechanics
     'mechanic.volcanic_thermal': 'Volcanic thermals',

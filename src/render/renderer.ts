@@ -21,7 +21,9 @@ import {
 import { EffectsManager } from './effects';
 import type { ActiveCinematicRenderState } from '../core/cinematics';
 import { drawCuratedParkCinematic } from './parkCinematics';
+import { drawSummitPanorama } from './summitPanorama';
 import { DEFAULT_CLIMBER_STYLE, drawClimber, type ClimberVisualStyle } from './climberArt';
+import type { Lang } from '../i18n/strings';
 import {
   drawFauna,
   drawHold,
@@ -75,6 +77,11 @@ export interface RenderState {
   trajectoryPoints?: TrajectoryPoint[];
   isTitlePreview?: boolean;
   cinematic?: ActiveCinematicRenderState | null;
+  summitPanorama?: {
+    elapsedSec: number;
+    lang: Lang;
+    flagColors: [string, string, string];
+  } | null;
 }
 
 export interface CanvasMetrics {
@@ -229,6 +236,20 @@ export class GameRenderer {
     ctx.save();
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
     ctx.clearRect(0, 0, viewWidth, viewHeight);
+
+    if (state.summitPanorama) {
+      drawSummitPanorama(
+        ctx,
+        state.mountain,
+        viewWidth,
+        viewHeight,
+        state.summitPanorama.elapsedSec,
+        state.summitPanorama.flagColors,
+        state.summitPanorama.lang
+      );
+      ctx.restore();
+      return;
+    }
 
     ctx.save();
     ctx.translate(totalShakeX, totalShakeY);

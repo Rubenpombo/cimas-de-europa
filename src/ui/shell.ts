@@ -24,6 +24,7 @@ import {
   renderClimberLoadoutStageSvg,
   renderCosmeticPreviewSvg,
 } from './equipmentPreview';
+import { renderMountainHeroBannerSvg } from './mountainBanner';
 
 export type ShellTab =
   | 'peaks'
@@ -97,6 +98,7 @@ const ICON_STAR = `<svg width="13" height="13" viewBox="0 0 24 24" fill="current
 const ICON_COIN = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 10h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4"/></svg>`;
 const ICON_FLAME = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2c1 4 5 6 5 11a5 5 0 1 1-10 0c0-2.5 1.5-4.5 2.5-6 0 2 1 3 2 3-.5-3-.5-5 .5-8z"/></svg>`;
 const ICON_CLIMB_CHEVRON = `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l8-9 8 9"/><path d="M8 20l4-4.5L16 20"/></svg>`;
+const ICON_INFO = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><circle cx="12" cy="8.5" r="0.6" fill="currentColor"/></svg>`;
 
 const TITLE_RIDGE_DIVIDER = `<svg class="title-ridge-svg" viewBox="0 0 180 18" aria-hidden="true"><path d="M4 15 L52 15 L68 7 L78 12 L90 3 L103 12 L113 8 L128 15 L176 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const SHEET_RIDGE_DIVIDER = `<svg class="sheet-ridge-svg" viewBox="0 0 420 14" preserveAspectRatio="none" aria-hidden="true"><path d="M0 13 L44 13 L64 6 L82 11 L110 3 L134 12 L198 12 L214 5 L228 11 L248 2 L270 12 L338 12 L358 6 L376 13 L420 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -108,34 +110,6 @@ function escapeHtml(raw: string): string {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;');
-}
-
-function renderMiniSilhouetteSvg(m: MountainDefinition): string {
-  const pts = m.silhouetteProfile;
-  const w = 260;
-  const h = 44;
-  const lineCoords: string[] = [];
-  for (let i = 0; i < pts.length; i++) {
-    const x = Math.round((i / Math.max(1, pts.length - 1)) * w);
-    const y = Math.round(h - 4 - pts[i] * (h - 11));
-    lineCoords.push(`${x},${y}`);
-  }
-  const poly = `0,${h} ${lineCoords.join(' ')} ${w},${h}`;
-  const gradId = `m-sky-${escapeHtml(m.id)}`;
-
-  return `
-    <svg class="peak-topo-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="${escapeHtml(m.palette.skyTop)}" stop-opacity="0.92"/>
-          <stop offset="100%" stop-color="${escapeHtml(m.palette.skyBottom)}" stop-opacity="0.45"/>
-        </linearGradient>
-      </defs>
-      <rect width="${w}" height="${h}" fill="url(#${gradId})"/>
-      <polygon points="${poly}" fill="${escapeHtml(m.palette.rockShadow)}" opacity="0.92"/>
-      <polyline points="${lineCoords.join(' ')}" fill="none" stroke="${escapeHtml(m.palette.accent)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-  `;
 }
 
 function renderStars(count: number, lang: Lang): string {
@@ -196,6 +170,7 @@ export class ShellController {
   private shopFilter: 'all' | CosmeticCategory = 'all';
   private shopPreviewIds: Partial<Record<CosmeticCategory, string>> = {};
   private previewPostcardMountainId: string | null = null;
+  private expandedPeakInfoIds = new Set<string>();
   private ghostInputDraft = '';
 
   private readonly handleKeyDown = (ev: KeyboardEvent): void => {
@@ -498,42 +473,35 @@ export class ShellController {
         const faunaFound = rec?.faunaSpotted.length ?? 0;
         const faunaTotal = m.fauna.length;
         const estMin = Math.max(1, Math.round(m.estimatedTimeSec / 60));
+        const isExpanded = this.expandedPeakInfoIds.has(m.id);
 
         return `
           <article class="card peak-card ${m.id === vm.activeMountainId ? 'card--highlight' : ''}">
-            <div class="peak-topo-strip">
-              ${renderMiniSilhouetteSvg(m)}
-              <span class="peak-topo-tag">#${m.order} · ${escapeHtml(m.range)}</span>
-              <span class="peak-topo-elev tabular">${escapeHtml(formatMeters(m.summitElevationM, lang))}</span>
-            </div>
-            <div class="peak-card-top">
-              <div>
-                <h3 class="peak-name">
-                  ${escapeHtml(m.name)}
-                  ${m.localName ? `<span class="peak-local">(${escapeHtml(m.localName)})</span>` : ''}
-                </h3>
-                <div class="peak-region">${escapeHtml(m.region)}, ${escapeHtml(m.country)}</div>
+            <div class="peak-hero-banner">
+              ${renderMountainHeroBannerSvg(m)}
+              <div class="peak-hero-scrim" aria-hidden="true"></div>
+              <div class="peak-hero-top">
+                <div class="peak-hero-pills">
+                  <span class="peak-hero-pill">#${m.order} · ${escapeHtml(m.country)}</span>
+                  ${
+                    summited
+                      ? `<span class="peak-hero-pill peak-hero-pill--emerald">${escapeHtml(t(lang, 'peaks.summited'))}</span>`
+                      : ''
+                  }
+                </div>
+                <div class="peak-hero-right">
+                  <span class="peak-hero-pill peak-hero-pill--elev tabular">${escapeHtml(formatMeters(m.summitElevationM, lang))}</span>
+                  <span class="peak-hero-stars">${renderStars(m.difficulty, lang)}</span>
+                </div>
               </div>
-              <div class="peak-elev-box">
-                ${renderStars(m.difficulty, lang)}
+              <div class="peak-hero-bottom">
+                <h3 class="peak-name">${escapeHtml(m.name)}</h3>
+                <div class="peak-hero-range">${escapeHtml(m.range)}</div>
               </div>
             </div>
 
-            <div class="chip-row">
-              <span class="chip chip--cyan">${escapeHtml(m.signatureTitle || getSignatureMechanicLabel(m.signatureMechanic, lang))}</span>
-              ${
-                summited
-                  ? `<span class="chip chip--emerald">${escapeHtml(t(lang, 'peaks.summited'))}</span>`
-                  : `<span class="chip">${escapeHtml(t(lang, 'peaks.notClimbed'))}</span>`
-              }
-              <span class="chip tabular">${escapeHtml(t(lang, 'peaks.estTime', { min: estMin }))}</span>
-            </div>
-
-            <div class="peak-protected">${escapeHtml(m.protectedArea)}</div>
-            <p class="peak-note">${escapeHtml(m.culturalNote)}</p>
-
-            <div>
-              <div class="card-row" style="margin-bottom: 5px; font-size: 11px; color: var(--text-secondary);">
+            <div class="peak-body-compact">
+              <div class="peak-meta-row">
                 <span class="tabular">
                   ${
                     rec?.bestTimeSec != null
@@ -541,27 +509,53 @@ export class ShellController {
                       : escapeHtml(t(lang, 'peaks.progress', { pct }))
                   }
                 </span>
-                <span class="tabular">
-                  ${escapeHtml(t(lang, 'peaks.collectibles', { found: collectiblesFound, total: collectiblesTotal }))}
-                  ·
-                  ${escapeHtml(t(lang, 'peaks.fauna', { found: faunaFound, total: faunaTotal }))}
-                </span>
+                <span class="tabular">${escapeHtml(t(lang, 'peaks.estTime', { min: estMin }))}</span>
               </div>
               <div class="progress-bar">
                 <div class="progress-bar-fill ${summited ? 'progress-bar-fill--emerald' : ''}" style="width: ${summited ? 100 : pct}%"></div>
               </div>
-            </div>
 
-            <div class="peak-footer">
-              <span class="chip">${escapeHtml(m.uniqueHazardName)}</span>
-              <button
-                type="button"
-                class="btn btn-primary btn-sm"
-                data-action="start-peak"
-                data-mountain-id="${escapeHtml(m.id)}"
-              >
-                <span>${escapeHtml(t(lang, 'peaks.climb'))}</span>
-              </button>
+              <div class="peak-footer">
+                <span class="chip chip--cyan peak-mech-chip">${escapeHtml(getSignatureMechanicLabel(m.signatureMechanic, lang))}</span>
+                <div class="peak-footer-actions">
+                  <button
+                    type="button"
+                    class="peak-info-btn ${isExpanded ? 'is-open' : ''}"
+                    data-action="toggle-peak-info"
+                    data-mountain-id="${escapeHtml(m.id)}"
+                    aria-expanded="${isExpanded ? 'true' : 'false'}"
+                  >
+                    ${ICON_INFO}
+                    <span>${escapeHtml(t(lang, isExpanded ? 'peaks.infoClose' : 'peaks.infoToggle'))}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    data-action="start-peak"
+                    data-mountain-id="${escapeHtml(m.id)}"
+                  >
+                    <span>${escapeHtml(t(lang, 'peaks.climb'))}</span>
+                  </button>
+                </div>
+              </div>
+
+              ${
+                isExpanded
+                  ? `
+                <div class="peak-info-drawer">
+                  <div class="peak-protected">${escapeHtml(m.protectedArea)}</div>
+                  ${m.localName ? `<div class="peak-drawer-local">${escapeHtml(m.localName)}</div>` : ''}
+                  <p class="peak-note">${escapeHtml(m.culturalNote)}</p>
+                  <div class="chip-row">
+                    ${m.signatureTitle ? `<span class="chip chip--cyan">${escapeHtml(m.signatureTitle)}</span>` : ''}
+                    <span class="chip">${escapeHtml(m.uniqueHazardName)}</span>
+                    <span class="chip tabular">${escapeHtml(t(lang, 'peaks.collectibles', { found: collectiblesFound, total: collectiblesTotal }))}</span>
+                    <span class="chip tabular">${escapeHtml(t(lang, 'peaks.fauna', { found: faunaFound, total: faunaTotal }))}</span>
+                  </div>
+                </div>
+              `
+                  : ''
+              }
             </div>
           </article>
         `;
@@ -1628,6 +1622,21 @@ export class ShellController {
         this.actions.startClimb(id, false);
       });
     });
+
+    this.root
+      .querySelectorAll('[data-action="toggle-peak-info"]')
+      .forEach((el) => {
+        el.addEventListener('click', () => {
+          const id = (el as HTMLElement).dataset.mountainId;
+          if (!id) return;
+          if (this.expandedPeakInfoIds.has(id)) {
+            this.expandedPeakInfoIds.delete(id);
+          } else {
+            this.expandedPeakInfoIds.add(id);
+          }
+          this.render();
+        });
+      });
 
     this.root
       .querySelector('[data-action="close-sheet"]')
