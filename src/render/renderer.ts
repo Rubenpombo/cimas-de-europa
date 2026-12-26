@@ -25,6 +25,7 @@ import { drawSummitPanorama } from './summitPanorama';
 import { DEFAULT_CLIMBER_STYLE, drawClimber, type ClimberVisualStyle } from './climberArt';
 import type { Lang } from '../i18n/strings';
 import {
+  blendHex,
   drawFauna,
   drawHold,
   drawLandmarks,
@@ -958,110 +959,193 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 3. Eiger falling boulders + pulsing red warning lanes
+    // 3. Falling alpine stones: natural gravel precursors always; red danger band ONLY when climber is in the impact line
     for (let i = 0; i < state.hazards.length; i++) {
       const hz = state.hazards[i];
       if (hz.kind === 'rockfall') {
+        const climberInLane =
+          (state.climber.state === 'hanging' ||
+            state.climber.state === 'aiming' ||
+            state.climber.state === 'airborne') &&
+          Math.abs(state.climber.x - hz.x) <= hz.radius + 18;
+
         if (hz.phase === 'warning') {
           const pulse = 0.55 + 0.45 * Math.sin(t * 16);
           const laneW = Math.max(26, hz.radius * 2.1);
+          const warnFrac = clamp(hz.timer / Math.max(0.01, hz.duration), 0, 1);
 
           ctx.save();
-          // Vertical red warning corridor
-          const warnGrad = ctx.createLinearGradient(0, 0, 0, viewHeight);
-          warnGrad.addColorStop(0, `rgba(239, 68, 68, ${(0.34 * pulse).toFixed(3)})`);
-          warnGrad.addColorStop(0.65, `rgba(239, 68, 68, ${(0.12 * pulse).toFixed(3)})`);
-          warnGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
-          ctx.fillStyle = warnGrad;
-          ctx.fillRect(hz.x - laneW * 0.5, 0, laneW, viewHeight);
 
-          // Dashed corridor borders
-          ctx.strokeStyle = `rgba(248, 113, 113, ${(0.65 * pulse).toFixed(3)})`;
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash([6, 6]);
-          ctx.beginPath();
-          ctx.moveTo(hz.x - laneW * 0.5, 0);
-          ctx.lineTo(hz.x - laneW * 0.5, viewHeight * 0.72);
-          ctx.moveTo(hz.x + laneW * 0.5, 0);
-          ctx.lineTo(hz.x + laneW * 0.5, viewHeight * 0.72);
-          ctx.stroke();
-          ctx.setLineDash([]);
+          // Red warning corridor & danger badge ONLY when the climber is actually inside the line of impact
+          if (climberInLane) {
+            const warnGrad = ctx.createLinearGradient(0, 0, 0, viewHeight);
+            warnGrad.addColorStop(0, `rgba(239, 68, 68, ${(0.38 * pulse).toFixed(3)})`);
+            warnGrad.addColorStop(0.65, `rgba(239, 68, 68, ${(0.16 * pulse).toFixed(3)})`);
+            warnGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+            ctx.fillStyle = warnGrad;
+            ctx.fillRect(hz.x - laneW * 0.5, 0, laneW, viewHeight);
 
-          // Crisp danger triangle badge at top of chute + radial countdown progress
-          const wy = 48;
-          const warnFrac = clamp(hz.timer / Math.max(0.01, hz.duration), 0, 1);
-          ctx.strokeStyle = 'rgba(254, 240, 138, 0.92)';
-          ctx.lineWidth = 2.6;
-          ctx.beginPath();
-          ctx.arc(hz.x, wy + 1, 18, -Math.PI * 0.5, -Math.PI * 0.5 + warnFrac * Math.PI * 2);
-          ctx.stroke();
+            // Dashed corridor borders
+            ctx.strokeStyle = `rgba(248, 113, 113, ${(0.75 * pulse).toFixed(3)})`;
+            ctx.lineWidth = 1.8;
+            ctx.setLineDash([6, 6]);
+            ctx.beginPath();
+            ctx.moveTo(hz.x - laneW * 0.5, 0);
+            ctx.lineTo(hz.x - laneW * 0.5, viewHeight * 0.82);
+            ctx.moveTo(hz.x + laneW * 0.5, 0);
+            ctx.lineTo(hz.x + laneW * 0.5, viewHeight * 0.82);
+            ctx.stroke();
+            ctx.setLineDash([]);
 
-          ctx.fillStyle = '#EF4444';
-          ctx.strokeStyle = '#FEF2F2';
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.moveTo(hz.x, wy - 13);
-          ctx.lineTo(hz.x + 13, wy + 9);
-          ctx.lineTo(hz.x - 13, wy + 9);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
+            // Urgent pulsing danger ring around climber's hold
+            const csy = worldToScreenY(state.climber.y);
+            ctx.strokeStyle = `rgba(248, 113, 113, ${(0.58 + 0.42 * pulse).toFixed(3)})`;
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.arc(state.climber.x, csy, 29 + (1 - pulse) * 8, 0, Math.PI * 2);
+            ctx.stroke();
+          }
 
-          ctx.fillStyle = '#FFFFFF';
-          ctx.font = '900 13px "Inter", system-ui, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText('!', hz.x, wy + 1);
+          // Always visible: realistic cascading loose gravel, tumbling pebbles & rock dust falling before the boulder
+          const gravelBase = blendHex('#475569', state.mountain.palette.rockShadow, 0.35);
+          const gravelLit = blendHex('#CBD5E1', state.mountain.palette.rockHighlight, 0.35);
+
+          // Soft dusty stream pouring from upper rock rim
+          const dustGrad = ctx.createLinearGradient(0, 0, 0, viewHeight * 0.52);
+          dustGrad.addColorStop(0, `rgba(226, 232, 240, ${(0.24 + warnFrac * 0.14).toFixed(3)})`);
+          dustGrad.addColorStop(0.55, `rgba(203, 213, 225, ${(0.10 + warnFrac * 0.06).toFixed(3)})`);
+          dustGrad.addColorStop(1, 'rgba(203, 213, 225, 0)');
+          ctx.fillStyle = dustGrad;
+          ctx.fillRect(hz.x - laneW * 0.38, 0, laneW * 0.76, viewHeight * 0.52);
+
+          // 11 crisp tumbling angular pebbles with dark outlines & motion streaks
+          for (let g = 0; g < 11; g++) {
+            const speedMult = 1.45 + (g % 4) * 0.38;
+            const gCycle = (warnFrac * speedMult + g * 0.137) % 1;
+            const spread = Math.sin(g * 5.17 + hz.x * 0.13) * (laneW * 0.44);
+            const gx = hz.x + spread + Math.sin(t * 7 + g * 2.1) * 2.2;
+            const gy = -8 + gCycle * gCycle * (viewHeight * 0.96);
+            const pr = 2.4 + (g % 3) * 1.15;
+            const alpha = clamp(Math.sin(gCycle * Math.PI) * 1.35, 0.25, 0.96);
+
+            // Subtle vertical motion streak behind each falling pebble
+            ctx.strokeStyle = `rgba(226, 232, 240, ${(alpha * 0.38).toFixed(3)})`;
+            ctx.lineWidth = Math.max(1.0, pr * 0.42);
+            ctx.beginPath();
+            ctx.moveTo(gx, gy - pr * 4.2);
+            ctx.lineTo(gx, gy);
+            ctx.stroke();
+
+            // Tumbling angular stone shard with high-contrast outline
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.translate(gx, gy);
+            ctx.rotate(t * (7 + (g % 3) * 3) + g * 1.7);
+            ctx.fillStyle = g % 2 === 0 ? gravelBase : gravelLit;
+            ctx.strokeStyle = '#0B1324';
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.moveTo(-pr, -pr * 0.35);
+            ctx.lineTo(-pr * 0.2, -pr * 0.95);
+            ctx.lineTo(pr * 0.92, -pr * 0.2);
+            ctx.lineTo(pr * 0.45, pr * 0.85);
+            ctx.lineTo(-pr * 0.72, pr * 0.65);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Sunlit micro-glint facet
+            ctx.fillStyle = 'rgba(248, 250, 252, 0.52)';
+            ctx.beginPath();
+            ctx.moveTo(-pr * 0.7, -pr * 0.3);
+            ctx.lineTo(-pr * 0.15, -pr * 0.82);
+            ctx.lineTo(pr * 0.45, -pr * 0.2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Top danger triangle badge ONLY when climber is inside the line of impact
+          if (climberInLane) {
+            const wy = 48;
+            ctx.strokeStyle = 'rgba(254, 240, 138, 0.92)';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.arc(hz.x, wy + 1, 18, -Math.PI * 0.5, -Math.PI * 0.5 + warnFrac * Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = '#EF4444';
+            ctx.strokeStyle = '#FEF2F2';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(hz.x, wy - 13);
+            ctx.lineTo(hz.x + 13, wy + 9);
+            ctx.lineTo(hz.x - 13, wy + 9);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '900 13px "Inter", system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('!', hz.x, wy + 1);
+          }
+
           ctx.restore();
         } else if (hz.phase === 'active') {
           const sy = worldToScreenY(hz.y);
-          // Keep faint dashed red chute lane visible while rock drops
-          ctx.save();
-          ctx.strokeStyle = 'rgba(248, 113, 113, 0.28)';
-          ctx.lineWidth = 1.4;
-          ctx.setLineDash([5, 7]);
-          ctx.beginPath();
-          ctx.moveTo(hz.x, 0);
-          ctx.lineTo(hz.x, viewHeight);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
+          // Only show dashed red impact line while rock is still above a climber standing in its path
+          if (climberInLane && hz.y > state.climber.y - 12) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(248, 113, 113, 0.42)';
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([5, 7]);
+            ctx.beginPath();
+            ctx.moveTo(hz.x, Math.max(0, sy));
+            ctx.lineTo(hz.x, worldToScreenY(state.climber.y));
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
 
           if (sy >= -60 && sy <= viewHeight + 60) {
+            const rockBase = blendHex('#334155', state.mountain.palette.rockShadow, 0.42);
+            const rockLit = blendHex('#94A3B8', state.mountain.palette.rockHighlight, 0.42);
             ctx.save();
             // Cast shadow onto rock face offset from falling boulder
-            ctx.fillStyle = 'rgba(2, 6, 23, 0.34)';
+            ctx.fillStyle = 'rgba(2, 6, 23, 0.36)';
             ctx.beginPath();
             ctx.arc(hz.x + 9, sy + 11, hz.radius * 0.92, 0, Math.PI * 2);
             ctx.fill();
 
             // Dust plume + trailing grit chips above falling boulder
-            const trail = ctx.createLinearGradient(hz.x, sy - 58, hz.x, sy);
+            const trail = ctx.createLinearGradient(hz.x, sy - 62, hz.x, sy);
             trail.addColorStop(0, 'rgba(148, 163, 184, 0)');
-            trail.addColorStop(0.55, 'rgba(148, 163, 184, 0.26)');
-            trail.addColorStop(1, 'rgba(203, 213, 225, 0.48)');
+            trail.addColorStop(0.55, 'rgba(148, 163, 184, 0.28)');
+            trail.addColorStop(1, 'rgba(203, 213, 225, 0.50)');
             ctx.fillStyle = trail;
             ctx.beginPath();
-            ctx.moveTo(hz.x - hz.radius * 0.35, sy - 58);
-            ctx.lineTo(hz.x + hz.radius * 0.35, sy - 58);
+            ctx.moveTo(hz.x - hz.radius * 0.35, sy - 62);
+            ctx.lineTo(hz.x + hz.radius * 0.35, sy - 62);
             ctx.lineTo(hz.x + hz.radius * 0.95, sy);
             ctx.lineTo(hz.x - hz.radius * 0.95, sy);
             ctx.closePath();
             ctx.fill();
 
             // Trailing rock shards in wake
-            ctx.fillStyle = '#64748B';
+            ctx.fillStyle = rockLit;
             for (let k = 0; k < 3; k++) {
               const kx = hz.x + Math.sin(t * 14 + k * 2.3) * (hz.radius * 0.65);
               const ky = sy - 16 - k * 13;
               ctx.fillRect(kx - 1.8, ky - 1.8, 3.2, 3.2);
             }
 
-            // Tumbling sculpted alpine boulder with multi-plane shading & stress crack
+            // Tumbling sculpted alpine boulder harmonized with local mountain geology
             ctx.translate(hz.x, sy);
             ctx.rotate(t * 7.5 + hz.x);
             const r = hz.radius;
-            ctx.fillStyle = '#334155';
+            ctx.fillStyle = rockBase;
             ctx.strokeStyle = '#0B1324';
             ctx.lineWidth = 2.0;
             ctx.lineJoin = 'round';
@@ -1076,8 +1160,8 @@ export class GameRenderer {
             ctx.fill();
             ctx.stroke();
 
-            // Sunlit upper limestone facet
-            ctx.fillStyle = '#94A3B8';
+            // Sunlit upper rock facet
+            ctx.fillStyle = rockLit;
             ctx.beginPath();
             ctx.moveTo(-r * 0.45, -r * 0.9);
             ctx.lineTo(r * 0.5, -r * 0.75);

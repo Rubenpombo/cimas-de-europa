@@ -90,4 +90,52 @@ describe('ClimbEngine Gameplay Simulation & Difficulty Curve', () => {
     const lateAvg = (curve.metrics[12].difficultyScore + curve.metrics[13].difficultyScore) / 2;
     expect(lateAvg).toBeGreaterThan(earlyAvg + 15);
   });
+
+  it('spawns falling stones across mountains after first jump and knocks a hanging climber off their hold', () => {
+    const montserrat = ALL_MOUNTAINS[0]; // Tier 1 non-Eiger mountain
+    let fallCause: string | null = null;
+    const engine = new ClimbEngine(montserrat, {
+      onFall: (report) => {
+        fallCause = report.cause;
+      },
+    });
+
+    // Grab hold 1 so jumps > 0 and climber is hanging on a rock hold
+    const h0 = montserrat.holds[0];
+    const h1 = montserrat.holds[1];
+    engine.beginAim(200, 300, 1);
+    engine.updateAim(200 - (h1.x - h0.x) * 0.85, 300 + (h1.y - h0.y) * 0.95, 1);
+    engine.releaseAim();
+    for (let i = 0; i < 60; i++) {
+      engine.step(1 / 60);
+      if (Math.hypot(engine.climber.x - h1.x, engine.climber.y - h1.y) < 42) {
+        engine.tryGrab();
+        break;
+      }
+    }
+    expect(engine.climber.state).toBe('hanging');
+    expect(engine.climber.currentHoldId).toBe(h1.id);
+
+    // Keep stamina topped up while hanging still so only a falling stone can knock the climber off
+    let sawRockfall = false;
+    let knockedOff = false;
+    for (let i = 0; i < 600; i++) {
+      if (engine.climber.state === 'hanging') {
+        engine.climber.stamina = 100;
+      }
+      engine.step(1 / 30);
+      if (engine.hazards.some((hz) => hz.kind === 'rockfall')) {
+        sawRockfall = true;
+      }
+      if (engine.climber.state === 'falling' || engine.climber.state === 'rope_catch') {
+        knockedOff = true;
+      }
+      if (fallCause !== null) break;
+    }
+
+    expect(sawRockfall).toBe(true);
+    expect(knockedOff).toBe(true);
+    expect(engine.climber.currentHoldId).toBeNull();
+    expect(fallCause).toBe('hazard');
+  });
 });

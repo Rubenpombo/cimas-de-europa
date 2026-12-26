@@ -514,6 +514,18 @@ class CimasApp {
           0.95
         );
         break;
+      case 'rock_hit':
+        this.effects.spawn('pebble', x, y, { count: 18, spread: 1.35 });
+        this.effects.spawn('chalk', x, y, { color: '#f8fafc', count: 10, spread: 1.2 });
+        this.effects.spawn('spark', x, y, { color: '#f87171', count: 10 });
+        this.effects.addCallout(
+          this.lang === 'es' ? '¡GOLPE DE PIEDRA!' : 'ROCK HIT!',
+          x,
+          y + 30,
+          '#f87171',
+          1.15
+        );
+        break;
       case 'crumble':
       case 'debris':
         this.effects.spawn('pebble', x, y, { count: 14 });

@@ -215,7 +215,7 @@ export class ClimbEngine {
     this.pendingFallCause = 'missed_grab';
     this.boloPerchedOnTop = false;
     this.chalkPulseTimer = 0;
-    this.rockfallCooldown = 2.6;
+    this.rockfallCooldown = 5.2;
     this.hazardCounter = 0;
     this.tremorWarnedCycle = -1;
     this.pendingBufferedTap = false;
@@ -489,7 +489,7 @@ export class ClimbEngine {
     this.pendingFallCause = 'missed_grab';
     this.boloPerchedOnTop = false;
     this.chalkPulseTimer = 0;
-    this.rockfallCooldown = 2.6;
+    this.rockfallCooldown = 5.2;
     this.tremorWarnedCycle = -1;
     this.pendingBufferedTap = false;
     this.wallKickUsedSinceGrab = false;
@@ -1709,15 +1709,8 @@ export class ClimbEngine {
       }
 
       case 'north_face_rockfall': {
-        // Eiger: desprendimientos telegrafiados en canales chute_lane (tregua en la repisa de salida)
+        // Eiger: cara Norte con viento constante y desprendimientos más intensos (gestionados abajo con cadencia potenciada)
         this.activeWindX = windBase * 55 + Math.sin(t * 0.72) * 38;
-        if (this.climber.jumps > 0) {
-          this.rockfallCooldown -= dt;
-          if (this.rockfallCooldown <= 0) {
-            this.spawnRockfallHazard();
-            this.rockfallCooldown = Math.max(2.3, 4.7 - hazardIntensity * 1.6);
-          }
-        }
         break;
       }
 
@@ -1783,6 +1776,51 @@ export class ClimbEngine {
         break;
       }
     }
+
+    // Presión externa de desprendimientos en las 14 cumbres (escalada por dificultad, altitud y tiempo en presa)
+    this.updateUniversalRockfalls(dt, hazardIntensity, progress);
+  }
+
+  private updateUniversalRockfalls(
+    dt: number,
+    hazardIntensity: number,
+    progress: number
+  ): void {
+    // Tregua en la repisa de salida hasta el primer salto y al coronar / caer
+    if (this.climber.jumps <= 0) return;
+    if (
+      this.climber.state !== 'hanging' &&
+      this.climber.state !== 'aiming' &&
+      this.climber.state !== 'airborne'
+    ) {
+      return;
+    }
+
+    const isEiger = this.mountain.signatureMechanic === 'north_face_rockfall';
+    const isCamping =
+      (this.climber.state === 'hanging' || this.climber.state === 'aiming') &&
+      this.climber.hangTimeOnHold > 2.4;
+
+    // Si el escalador se queda quieto demasiado tiempo en la misma presa, la presión se acelera
+    const rateMult = isCamping ? 1.6 : 1.0;
+    this.rockfallCooldown -= dt * rateMult;
+
+    if (this.rockfallCooldown <= 0) {
+      this.spawnRockfallHazard(isCamping);
+
+      // En el Eiger (tramos duros) pueden caer dos piedras casi seguidas por canales distintos
+      if (isEiger && hazardIntensity >= 0.72 && this.hazardCounter % 3 === 0) {
+        this.spawnRockfallHazard(false, 68);
+      }
+
+      if (isEiger) {
+        this.rockfallCooldown = Math.max(3.7, 7.7 - hazardIntensity * 2.9);
+      } else {
+        const diff = this.mountain.difficulty;
+        const baseInterval = 5.35 - diff * 0.46 - hazardIntensity * 1.05 - progress * 0.45;
+        this.rockfallCooldown = clamp(baseInterval * 2, 4.5, 9.8);
+      }
+    }
   }
 
   private computeLocalThermalLift(x: number, y: number): number {
@@ -1833,22 +1871,46 @@ export class ClimbEngine {
     }
   }
 
-  private spawnRockfallHazard(): void {
-    // Buscar canales chute_lane cerca del tramo actual del escalador
-    const laneHolds = this.mountain.holds.filter(
-      (h) =>
-        h.special === 'chute_lane' &&
-        h.y >= this.climber.y - 60 &&
-        h.y <= this.climber.y + 520
-    );
+  private spawnRockfallHazard(forceDirectTarget = false, xOffset = 0): void {
+    const isEiger = this.mountain.signatureMechanic === 'north_face_rockfall';
+    const diff = this.mountain.difficulty;
+    const isGripping = this.climber.state === 'hanging' || this.climber.state === 'aiming';
 
-    const laneX =
-      laneHolds.length > 0
-        ? laneHolds[this.hazardCounter % laneHolds.length].x
-        : clamp(this.climber.x + (this.hazardCounter % 2 === 0 ? 48 : -48), 72, WORLD_WIDTH - 72);
+    // 75% de las piedras (o 100% si el jugador se queda mucho tiempo en su presa) apuntan a la línea del escalador
+    const aimAtClimber =
+      xOffset === 0 && (forceDirectTarget || (isGripping && this.hazardCounter % 4 !== 2));
+
+    let laneX: number;
+    if (aimAtClimber) {
+      const microJitter = ((this.hazardCounter % 3) - 1) * 5;
+      laneX = clamp(this.climber.x + microJitter, 54, WORLD_WIDTH - 54);
+    } else {
+      const laneHolds = this.mountain.holds.filter(
+        (h) =>
+          (isEiger ? h.special === 'chute_lane' : true) &&
+          h.y >= this.climber.y + 30 &&
+          h.y <= this.climber.y + 460
+      );
+      if (laneHolds.length > 0 && xOffset === 0) {
+        laneX = clamp(laneHolds[this.hazardCounter % laneHolds.length].x, 54, WORLD_WIDTH - 54);
+      } else {
+        const side = this.hazardCounter % 2 === 0 ? 1 : -1;
+        const shift = xOffset !== 0 ? side * xOffset : side * 56;
+        laneX = clamp(this.climber.x + shift, 54, WORLD_WIDTH - 54);
+      }
+    }
 
     this.hazardCounter++;
     const spawnY = Math.max(this.climber.y + 520, this.cameraY + 560);
+    const speed = isEiger
+      ? ROCKFALL_SPEED + 45 + (this.hazardCounter % 3) * 20
+      : 380 + diff * 22 + (this.hazardCounter % 3) * 14;
+    const radius = isEiger
+      ? 17 + (this.hazardCounter % 3) * 2
+      : 14 + Math.floor(diff * 0.7) + (this.hazardCounter % 2) * 2;
+    const warningSec = isEiger
+      ? Math.max(1.25, ROCKFALL_WARNING_SEC - 0.2)
+      : clamp(1.8 - diff * 0.08, 1.35, 1.75);
 
     this.hazards.push({
       id: `rockfall_${this.hazardCounter}`,
@@ -1856,11 +1918,11 @@ export class ClimbEngine {
       x: laneX,
       y: spawnY,
       vx: 0,
-      vy: -ROCKFALL_SPEED,
-      radius: 18,
+      vy: -speed,
+      radius,
       phase: 'warning',
       timer: 0,
-      duration: ROCKFALL_WARNING_SEC,
+      duration: warningSec,
     });
 
     this.callbacks.onSound?.('rockfall_warn', 0.85);
@@ -1890,19 +1952,36 @@ export class ClimbEngine {
           h.x += h.vx * dt;
           h.y += h.vy * dt;
 
-          // Comprobar impacto con el escalador
-          const dist = Math.hypot(h.x - this.climber.x, h.y - this.climber.y);
-          if (dist <= h.radius + 16) {
-            this.callbacks.onSound?.('hit_rock', 1.0);
-            this.callbacks.onHaptic?.('heavy');
-            this.callbacks.onHitStop?.(0.05, 7.0);
-            this.callbacks.onParticle?.('crumble', this.climber.x, this.climber.y, {
-              color: '#8f8275',
-              text: '¡DESPRENDIMIENTO!',
-            });
-            this.climber.vx = (this.climber.x < h.x ? -1 : 1) * 110;
-            this.enterFalling('hazard');
-            continue;
+          // Comprobar impacto con el escalador (si está agarrado, apuntando o en el aire)
+          const vulnerable =
+            this.climber.state === 'hanging' ||
+            this.climber.state === 'aiming' ||
+            this.climber.state === 'airborne';
+
+          if (vulnerable) {
+            const dist = Math.hypot(h.x - this.climber.x, h.y - this.climber.y);
+            if (dist <= h.radius + 17) {
+              const knockedHoldId = this.climber.currentHoldId;
+              const knockDir = this.climber.x < h.x ? -1 : 1;
+
+              this.callbacks.onSound?.('hit_rock', 1.0);
+              this.callbacks.onHaptic?.('heavy');
+              this.callbacks.onHitStop?.(0.065, 8.5);
+              this.callbacks.onParticle?.('rock_hit', this.climber.x, this.climber.y, {
+                color: '#f87171',
+                text: '¡IMPACTO!',
+              });
+
+              // Impide re-agarrar en el mismo frame la piedra de la que acaba de ser derribado
+              if (knockedHoldId) {
+                this.lastLaunchedHoldId = knockedHoldId;
+              }
+              this.climber.airTime = 0;
+              this.climber.vx = knockDir * 125;
+              this.climber.vy = -115;
+              this.enterFalling('hazard');
+              continue;
+            }
           }
 
           if (h.y >= this.cameraY - 260 && h.y >= -140) {
@@ -1975,7 +2054,7 @@ export class ClimbEngine {
 
   private clearActiveProjectiles(): void {
     this.hazards = this.hazards.filter((h) => h.kind !== 'rockfall');
-    this.rockfallCooldown = 2.4;
+    this.rockfallCooldown = 4.8;
   }
 
   private snapClimberSafelyToHold(hold: Hold): void {

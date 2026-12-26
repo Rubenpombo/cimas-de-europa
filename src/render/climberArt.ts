@@ -67,11 +67,11 @@ function findHoldById(holds: Hold[], id: string | null): Hold | null {
 
 function findNearestReachHold(climber: Climber, holds: Hold[]): Hold | null {
   let best: Hold | null = null;
-  let bestDist = 140;
+  let bestDist = 148;
   for (let i = 0; i < holds.length; i++) {
     const h = holds[i];
     if (h.id === climber.currentHoldId) continue;
-    // Favor holds ahead/above slightly
+    // Favor holds ahead/above slightly along climber velocity
     const dx = h.x - climber.x;
     const dy = h.y - climber.y;
     const d = Math.hypot(dx, dy);
@@ -81,6 +81,79 @@ function findNearestReachHold(climber: Climber, holds: Hold[]): Hold | null {
     }
   }
   return best;
+}
+
+/**
+ * Converts a screen-space offset relative to climber torso center (cx, cy)
+ * into climber-local coordinates (undoing torso rotation and squash/stretch scale),
+ * so gripped hands and planted feet stay locked onto rock holds.
+ */
+function screenOffsetToLocal(
+  dx: number,
+  dy: number,
+  tilt: number,
+  scaleX: number,
+  scaleY: number
+): Vec2 {
+  const cosT = Math.cos(-tilt);
+  const sinT = Math.sin(-tilt);
+  const rx = dx * cosT - dy * sinT;
+  const ry = dx * sinT + dy * cosT;
+  return {
+    x: rx / (scaleX || 1),
+    y: ry / (scaleY || 1),
+  };
+}
+
+/**
+ * Searches for real nearby holds below the climber to plant left/right climbing shoes on.
+ */
+function findFootholds(
+  climber: Climber,
+  holds: Hold[],
+  cx: number,
+  cy: number,
+  worldToScreenY: (worldY: number) => number
+): { left: Hold | null; right: Hold | null } {
+  let left: Hold | null = null;
+  let right: Hold | null = null;
+  let bestLeftScore = Infinity;
+  let bestRightScore = Infinity;
+
+  for (let i = 0; i < holds.length; i++) {
+    const h = holds[i];
+    if (h.id === climber.currentHoldId) continue;
+    const dx = h.x - cx;
+    const dy = worldToScreenY(h.y) - cy;
+    // Foothold must sit naturally below the hips within leg reach
+    if (dy < 12 || dy > 38 || Math.abs(dx) > 28) continue;
+
+    if (dx <= 5) {
+      const score = Math.hypot(dx + 8, dy - 22);
+      if (score < bestLeftScore) {
+        bestLeftScore = score;
+        left = h;
+      }
+    }
+    if (dx >= -5) {
+      const score = Math.hypot(dx - 8, dy - 22);
+      if (score < bestRightScore) {
+        bestRightScore = score;
+        right = h;
+      }
+    }
+  }
+
+  // Avoid planting both feet on a tiny single pebble simultaneously
+  if (left && right && left.id === right.id && left.radius < 15) {
+    if (bestLeftScore <= bestRightScore) {
+      right = null;
+    } else {
+      left = null;
+    }
+  }
+
+  return { left, right };
 }
 
 function drawDynamicRope(
@@ -547,72 +620,274 @@ export function drawClimber(
   const neck: Vec2 = { x: 0, y: -9.5 };
   const headCenter: Vec2 = { x: facing * 1.0, y: -15.6 };
 
-  // Compute hand & foot local targets
+  // Compute athletic hand & foot local targets across every climbing phase
   let handTargetL: Vec2;
   let handTargetR: Vec2;
   let footTargetL: Vec2;
   let footTargetR: Vec2;
+  let shoeAngleL = -0.18;
+  let shoeAngleR = 0.18;
+  let shoeDirL: -1 | 1 = -1;
+  let shoeDirR: -1 | 1 = 1;
+  let isGrippingHold = false;
 
   if ((climber.state === 'hanging' || climber.state === 'aiming') && currentHold) {
+    isGrippingHold = true;
+
+    // Lock hands accurately onto the hold's top lip in climber-local space (immune to coil/tilt/scale drift)
     const holdRelX = currentHold.x - cx;
     const holdRelY = worldToScreenY(currentHold.y) - cy;
-    const gripSpan = Math.min(currentHold.radius * 0.55, 11);
-    const gripY = holdRelY - Math.min(currentHold.radius * 0.18, 4);
+    const gripSpan = clamp(currentHold.radius * 0.56, 3.8, 11.5);
+    const gripTopY = holdRelY - clamp(currentHold.radius * 0.28, 2.2, 5.2);
 
-    handTargetL = { x: holdRelX - gripSpan, y: gripY };
-    handTargetR = { x: holdRelX + gripSpan, y: gripY };
+    // Subtle natural asymmetric hand placement (one hand slightly higher on wide/crack holds)
+    const staggerY = currentHold.radius >= 12 ? facing * 1.1 : 0;
+    handTargetL = screenOffsetToLocal(
+      holdRelX - gripSpan,
+      gripTopY + staggerY,
+      appliedTilt,
+      scaleX,
+      scaleY
+    );
+    handTargetR = screenOffsetToLocal(
+      holdRelX + gripSpan,
+      gripTopY - staggerY,
+      appliedTilt,
+      scaleX,
+      scaleY
+    );
 
-    const crouch = aim.active && aim.valid ? aim.power * 6.5 : 0;
-    footTargetL = {
-      x: -8 - crouch * 0.45,
-      y: 20 - crouch * 0.75 + Math.sin(timeSec * 3.1) * 0.6,
-    };
-    footTargetR = {
-      x: 8 + crouch * 0.45,
-      y: 17 - crouch * 0.85,
-    };
-  } else if (climber.state === 'airborne') {
-    const reachHold = findNearestReachHold(climber, holds);
-    let rx = facing * 12;
-    let ry = -18;
-    if (climber.reachTarget) {
-      rx = clamp(climber.reachTarget.x - cx, -20, 20);
-      ry = clamp(worldToScreenY(climber.reachTarget.y) - cy, -22, 10);
-    } else if (reachHold) {
-      rx = clamp(reachHold.x - cx, -20, 20);
-      ry = clamp(worldToScreenY(reachHold.y) - cy, -22, 10);
+    // Detect real lower rock footholds to plant climbing shoes on
+    const footholds = findFootholds(climber, holds, cx, cy, worldToScreenY);
+    const breathShift = Math.sin(timeSec * 2.6) * 0.55;
+
+    if (aim.active && aim.valid) {
+      // Pre-jump spring-load: push-off foot plants firmly low & opposite launch dir;
+      // lead foot high-steps & tucks tight ready to explode upward
+      const p = clamp(aim.power, 0, 1);
+      const aimSpeed = Math.hypot(aim.launchVx, aim.launchVy) || 1;
+      const nx = aim.launchVx / aimSpeed;
+      const launchRight = nx >= 0;
+
+      // Default coiled spring targets
+      const pushFootX = launchRight ? -9.5 - p * 2.4 : 9.5 + p * 2.4;
+      const pushFootY = 20.5 - p * 3.0;
+      const leadFootX = launchRight ? 7.8 + p * 1.4 : -7.8 - p * 1.4;
+      const leadFootY = 14.5 - p * 3.2;
+
+      footTargetL = launchRight
+        ? { x: pushFootX, y: pushFootY }
+        : { x: leadFootX, y: leadFootY };
+      footTargetR = launchRight
+        ? { x: leadFootX, y: leadFootY }
+        : { x: pushFootX, y: pushFootY };
+
+      // Keep push-off foot locked onto a real foothold if available
+      if (launchRight && footholds.left) {
+        const localF = screenOffsetToLocal(
+          footholds.left.x - cx,
+          worldToScreenY(footholds.left.y) - footholds.left.radius * 0.42 - cy,
+          appliedTilt,
+          scaleX,
+          scaleY
+        );
+        footTargetL = {
+          x: clamp(localF.x, -15, -3),
+          y: clamp(localF.y, 13, 24),
+        };
+      } else if (!launchRight && footholds.right) {
+        const localF = screenOffsetToLocal(
+          footholds.right.x - cx,
+          worldToScreenY(footholds.right.y) - footholds.right.radius * 0.42 - cy,
+          appliedTilt,
+          scaleX,
+          scaleY
+        );
+        footTargetR = {
+          x: clamp(localF.x, 3, 15),
+          y: clamp(localF.y, 13, 24),
+        };
+      }
+
+      // Angle shoes to press edges firmly into the wall
+      shoeDirL = -1;
+      shoeDirR = 1;
+      shoeAngleL = launchRight ? 0.14 : -0.26;
+      shoeAngleR = launchRight ? 0.26 : -0.14;
+    } else {
+      // Resting/observing climbing stance: plant on real lower holds when present,
+      // otherwise use an athletic asymmetric edging/flagging stance
+      const tiredDrop = isLowStamina ? 2.2 : 0;
+
+      if (footholds.left) {
+        const localL = screenOffsetToLocal(
+          footholds.left.x - cx,
+          worldToScreenY(footholds.left.y) - footholds.left.radius * 0.42 - cy,
+          appliedTilt,
+          scaleX,
+          scaleY
+        );
+        footTargetL = {
+          x: clamp(localL.x, -15, -3),
+          y: clamp(localL.y, 13, 24.5),
+        };
+      } else {
+        // Asymmetric frog/flagging stance depending on facing direction
+        footTargetL =
+          facing >= 0
+            ? { x: -8.8, y: 19.8 + tiredDrop + breathShift }
+            : { x: -7.8, y: 16.0 + tiredDrop * 0.6 + breathShift };
+      }
+
+      if (footholds.right) {
+        const localR = screenOffsetToLocal(
+          footholds.right.x - cx,
+          worldToScreenY(footholds.right.y) - footholds.right.radius * 0.42 - cy,
+          appliedTilt,
+          scaleX,
+          scaleY
+        );
+        footTargetR = {
+          x: clamp(localR.x, 3, 15),
+          y: clamp(localR.y, 13, 24.5),
+        };
+      } else {
+        footTargetR =
+          facing >= 0
+            ? { x: 7.8, y: 16.0 + tiredDrop * 0.6 - breathShift * 0.5 }
+            : { x: 8.8, y: 19.8 + tiredDrop - breathShift * 0.5 };
+      }
+
+      shoeDirL = -1;
+      shoeDirR = 1;
+      shoeAngleL = footTargetL.y < 17.5 ? -0.22 : 0.10;
+      shoeAngleR = footTargetR.y < 17.5 ? 0.22 : -0.10;
     }
+  } else if (climber.state === 'airborne') {
+    // 3-phase dyno kinematics:
+    // 1) Explosive push-off extension (airTime < 0.17s, rising)
+    // 2) Athletic mid-air flight & hold reach
+    // 3) Descent & two-hand wall-catch preparation
+    const speed = Math.hypot(climber.vx, climber.vy) || 1;
+    const velDirX = climber.vx / speed;
+    const velDirYScreen = -climber.vy / speed;
+    const launchPhase = climber.vy > 40 ? clamp(1 - climber.airTime / 0.17, 0, 1) : 0;
+    const descentPhase = clamp((-climber.vy - 45) / 220, 0, 1);
+
+    const reachHold = findNearestReachHold(climber, holds);
+    const targetWorld = climber.reachTarget ?? (reachHold ? { x: reachHold.x, y: reachHold.y } : null);
+
+    // Lead hand target: reach cleanly toward nearest hold in local space, or drive along launch arc
+    let leadHand: Vec2;
+    if (targetWorld && launchPhase < 0.55) {
+      const localReach = screenOffsetToLocal(
+        targetWorld.x - cx,
+        worldToScreenY(targetWorld.y) - cy,
+        appliedTilt,
+        scaleX,
+        scaleY
+      );
+      leadHand = {
+        x: clamp(localReach.x, -18.5, 18.5),
+        y: clamp(localReach.y, -21, 6),
+      };
+    } else {
+      leadHand = {
+        x: clamp(velDirX * 14 + facing * 4, -17, 17),
+        y: clamp(velDirYScreen * 16 - 8, -21, -4),
+      };
+    }
+
+    // Trailing hand: drives upward during explosive takeoff, balances mid-flight, reaches up on descent
+    const trailLaunch: Vec2 = {
+      x: clamp(velDirX * 10 - facing * 4.5, -16, 16),
+      y: clamp(velDirYScreen * 14 - 7, -19.5, -5),
+    };
+    const trailFlight: Vec2 = {
+      x: -facing * 10.5,
+      y: -9.5 - descentPhase * 7.5 + clamp(-climber.vy * 0.012, -4, 5),
+    };
+    const trailHand: Vec2 = {
+      x: lerp(trailFlight.x, trailLaunch.x, launchPhase),
+      y: lerp(trailFlight.y, trailLaunch.y, launchPhase),
+    };
 
     if (facing >= 0) {
-      handTargetR = { x: rx, y: ry };
-      handTargetL = { x: -11, y: -10 + clamp(-climber.vy * 0.015, -6, 6) };
+      handTargetR = leadHand;
+      handTargetL = trailHand;
     } else {
-      handTargetL = { x: rx, y: ry };
-      handTargetR = { x: 11, y: -10 + clamp(-climber.vy * 0.015, -6, 6) };
+      handTargetL = leadHand;
+      handTargetR = trailHand;
     }
 
-    const tuck = clamp(climber.vy / 480, -0.5, 1);
-    footTargetL = { x: -7 - facing * 4, y: 18 - tuck * 4 };
-    footTargetR = { x: 7 - facing * 2, y: 15 - tuck * 6 };
+    // Feet: triple-extension push-off at takeoff -> athletic stride/tuck at apex -> wall-brace on descent
+    const pushExtX = clamp(-velDirX * 9.5, -10, 10);
+    const pushExtY = 25.5; // full straight-leg extension opposite launch
+
+    // Mid-air athletic dyno stride (lead knee tucked high, trailing leg swept slightly back)
+    const leadFlightFoot: Vec2 = {
+      x: facing * 6.8,
+      y: 13.0 + descentPhase * 5.2,
+    };
+    const trailFlightFoot: Vec2 = {
+      x: -facing * 8.6,
+      y: 20.5 + descentPhase * 2.0,
+    };
+
+    const leadFoot: Vec2 = {
+      x: lerp(leadFlightFoot.x, pushExtX + facing * 3.5, launchPhase),
+      y: lerp(leadFlightFoot.y, pushExtY - 2.0, launchPhase),
+    };
+    const trailFoot: Vec2 = {
+      x: lerp(trailFlightFoot.x, pushExtX - facing * 3.5, launchPhase),
+      y: lerp(trailFlightFoot.y, pushExtY, launchPhase),
+    };
+
+    if (facing >= 0) {
+      footTargetR = leadFoot;
+      footTargetL = trailFoot;
+    } else {
+      footTargetL = leadFoot;
+      footTargetR = trailFoot;
+    }
+
+    // Point toes downward/backward during explosive push-off, forward-down during flight
+    shoeDirL = facing;
+    shoeDirR = facing;
+    shoeAngleL = facing * (0.45 * launchPhase + 0.18 * (1 - launchPhase));
+    shoeAngleR = facing * (0.35 * launchPhase + 0.08 * (1 - launchPhase));
   } else if (climber.state === 'summit') {
     const cheer = Math.sin(timeSec * 7.5) * 2.2;
-    handTargetL = { x: -14, y: -21 + cheer };
-    handTargetR = { x: 14, y: -21 - cheer };
-    footTargetL = { x: -7.5, y: 21 };
-    footTargetR = { x: 7.5, y: 21 };
+    handTargetL = { x: -13.5, y: -20.5 + cheer };
+    handTargetR = { x: 13.5, y: -20.5 - cheer };
+    footTargetL = { x: -7.5, y: 22.0 };
+    footTargetR = { x: 7.5, y: 22.0 };
+    shoeDirL = -1;
+    shoeDirR = 1;
+    shoeAngleL = -0.06;
+    shoeAngleR = 0.06;
   } else {
-    const flail = Math.sin(timeSec * 22);
-    handTargetL = { x: -14 + flail * 4, y: -14 - flail * 5 };
-    handTargetR = { x: 14 - flail * 4, y: -14 + flail * 5 };
-    footTargetL = { x: -9 - flail * 3, y: 17 + flail * 4 };
-    footTargetR = { x: 9 + flail * 3, y: 17 - flail * 4 };
+    // Falling or rope_catch
+    const isCatch = climber.state === 'rope_catch';
+    const flail = isCatch ? Math.sin(timeSec * 12) * 0.45 : Math.sin(timeSec * 22);
+    handTargetL = { x: -13.5 + flail * 4, y: -13.5 - flail * 5 };
+    handTargetR = { x: 13.5 - flail * 4, y: -13.5 + flail * 5 };
+    footTargetL = { x: -9.5 - flail * 3, y: 18.5 + flail * 4 };
+    footTargetR = { x: 9.5 + flail * 3, y: 18.5 - flail * 4 };
+    shoeDirL = -1;
+    shoeDirR = 1;
+    shoeAngleL = -0.35;
+    shoeAngleR = 0.35;
   }
 
-  // Solve 2-bone IK for legs & arms
-  const legL = solveTwoBoneIK(hipL.x, hipL.y, footTargetL.x, footTargetL.y, 9.6, 9.6, -1);
-  const legR = solveTwoBoneIK(hipR.x, hipR.y, footTargetR.x, footTargetR.y, 9.6, 9.6, 1);
-  const armL = solveTwoBoneIK(shoulderL.x, shoulderL.y, handTargetL.x, handTargetL.y, 9.2, 9.2, -1);
-  const armR = solveTwoBoneIK(shoulderR.x, shoulderR.y, handTargetR.x, handTargetR.y, 9.2, 9.2, 1);
+  // Solve 2-bone IK with anatomically correct outward knee & elbow bend directions:
+  // In Canvas 2D (+y down), hip->foot bends OUTWARD with +1 for left leg and -1 for right leg.
+  const legL = solveTwoBoneIK(hipL.x, hipL.y, footTargetL.x, footTargetL.y, 9.8, 9.8, 1);
+  const legR = solveTwoBoneIK(hipR.x, hipR.y, footTargetR.x, footTargetR.y, 9.8, 9.8, -1);
+  const armBendL = handTargetL.y > shoulderL.y + 3 ? 1 : -1;
+  const armBendR = handTargetR.y > shoulderR.y + 3 ? -1 : 1;
+  const armL = solveTwoBoneIK(shoulderL.x, shoulderL.y, handTargetL.x, handTargetL.y, 9.4, 9.4, armBendL);
+  const armR = solveTwoBoneIK(shoulderR.x, shoulderR.y, handTargetR.x, handTargetR.y, 9.4, 9.4, armBendR);
 
   // 3.5. Realistic dynamic cast shadow on the cliff wall behind the climber
   // Distance from cliff grows when leaping airborne, creating authentic 3D parallax relief!
@@ -721,7 +996,9 @@ export function drawClimber(
   // 6. Tapered Anatomical Legs (technical climbing trousers, knee reinforcement, climbing shoes)
   const drawLeg = (
     hip: Vec2,
-    ik: { mx: number; my: number; ex: number; ey: number }
+    ik: { mx: number; my: number; ex: number; ey: number },
+    shoeDir: -1 | 1,
+    shoeAngle: number
   ) => {
     // Upper thigh & lower calf tapered segments
     drawTaperedSegment(ctx, hip.x, hip.y, ik.mx, ik.my, 3.1, 2.4, style.outfitSecondary, true);
@@ -743,23 +1020,28 @@ export function drawClimber(
     ctx.lineTo(lx + 2.6, ly + 0.6);
     ctx.stroke();
 
-    // Asymmetric technical climbing shoe (dark rubber sole, colored upper, sticky toe rand)
+    // Asymmetric technical climbing shoe oriented to foothold/push-off angle
+    ctx.save();
+    ctx.translate(ik.ex, ik.ey + 0.6);
+    ctx.rotate(shoeAngle);
     ctx.fillStyle = '#0B1324';
     ctx.beginPath();
-    ctx.ellipse(ik.ex + facing * 1.4, ik.ey + 1.0, 4.1, 2.5, facing * 0.12, 0, Math.PI * 2);
+    ctx.ellipse(shoeDir * 1.6, 0.4, 4.2, 2.35, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = style.outfitPrimary;
     ctx.beginPath();
-    ctx.ellipse(ik.ex + facing * 0.8, ik.ey + 0.3, 2.6, 1.4, facing * 0.08, 0, Math.PI * 2);
+    ctx.ellipse(shoeDir * 0.9, -0.25, 2.6, 1.35, 0, 0, Math.PI * 2);
     ctx.fill();
+    // Sticky rubber toe rand pointing toward edge/wall
     ctx.fillStyle = style.gearAccent;
     ctx.beginPath();
-    ctx.arc(ik.ex + facing * 3.4, ik.ey + 1.1, 1.45, 0, Math.PI * 2);
+    ctx.arc(shoeDir * 3.7, 0.45, 1.4, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
   };
 
-  drawLeg(hipL, legL);
-  drawLeg(hipR, legR);
+  drawLeg(hipL, legL, shoeDirL, shoeAngleL);
+  drawLeg(hipR, legR, shoeDirR, shoeAngleR);
 
   // 7. Sculpted Technical Hardshell Jacket & Climbing Harness with swaying quickdraws
   ctx.save();
@@ -834,7 +1116,7 @@ export function drawClimber(
   }
   ctx.restore();
 
-  // 8. Tapered Anatomical Arms (hardshell sleeves, cuffs & chalked gripping hands)
+  // 8. Tapered Anatomical Arms (hardshell sleeves, cuffs & chalked gripping/reaching hands)
   const drawArm = (
     shoulder: Vec2,
     ik: { mx: number; my: number; ex: number; ey: number }
@@ -850,22 +1132,46 @@ export function drawClimber(
     ctx.arc(cuffX, cuffY, 1.7, 0, Math.PI * 2);
     ctx.fill();
 
-    // Sculpted chalked hand & gripping fingers
-    ctx.fillStyle = '#FDBA74';
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
-    ctx.lineWidth = 0.85;
-    ctx.beginPath();
-    ctx.arc(ik.ex, ik.ey, 2.55, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Magnesium chalk fingertip coating
-    ctx.fillStyle = style.chalkColor;
-    ctx.globalAlpha = 0.88;
-    ctx.beginPath();
-    ctx.arc(ik.ex, ik.ey - 0.65, 1.75, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
+    // Sculpted chalked hand: curled crimp over hold lip when gripped, open reaching fingers in air
+    const forearmAngle = Math.atan2(ik.ey - ik.my, ik.ex - ik.mx);
+    ctx.save();
+    ctx.translate(ik.ex, ik.ey);
+    if (isGrippingHold) {
+      // Compact curled climbing grip clamped over rock edge
+      ctx.fillStyle = '#FDBA74';
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.6)';
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 2.75, 2.15, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Chalked fingertip crimp bar along upper edge
+      ctx.fillStyle = style.chalkColor;
+      ctx.globalAlpha = 0.92;
+      ctx.beginPath();
+      ctx.roundRect(-2.1, -1.75, 4.2, 1.55, 0.75);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    } else {
+      // Open reaching hand oriented along forearm/reach direction
+      ctx.rotate(forearmAngle);
+      ctx.fillStyle = '#FDBA74';
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.ellipse(0.6, 0, 2.8, 2.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Chalked reaching fingertips
+      ctx.fillStyle = style.chalkColor;
+      ctx.globalAlpha = 0.88;
+      ctx.beginPath();
+      ctx.arc(2.1, -0.7, 1.15, 0, Math.PI * 2);
+      ctx.arc(2.4, 0.5, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
   };
 
   drawArm(shoulderL, armL);

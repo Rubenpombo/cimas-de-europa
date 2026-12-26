@@ -34,6 +34,15 @@ function formatElevation(m: number, lang: Lang): string {
   return `${Math.round(m).toLocaleString(locale)} m`;
 }
 
+function hashPeakSeed(name: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < name.length; i++) {
+    h ^= name.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) / 4294967295;
+}
+
 function getPeakVertices(
   shape: PeakShapeKind,
   cx: number,
@@ -206,6 +215,86 @@ function getPeakVertices(
   }
 }
 
+function buildPeakGeometry(
+  peak: SurroundingPeak,
+  cx: number,
+  baseY: number,
+  halfW: number,
+  peakH: number,
+  seed: number
+): {
+  outline: Array<[number, number]>;
+  tipX: number;
+  tipY: number;
+  ridges: Array<Array<[number, number]>>;
+} {
+  if (peak.profile && peak.profile.length >= 4) {
+    const rawOutline: Array<[number, number]> = peak.profile.map(([u, h]) => [
+      cx + u * halfW,
+      baseY - h * peakH,
+    ]);
+
+    // Subdivide segments with subtle deterministic rocky cragginess (smoother for domes)
+    const cragAmp =
+      peak.shape === 'dome'
+        ? peakH * 0.012
+        : peak.shape === 'spire' || peak.shape === 'horn' || peak.shape === 'wall'
+          ? peakH * 0.026
+          : peakH * 0.019;
+
+    const outline: Array<[number, number]> = [];
+    for (let i = 0; i < rawOutline.length - 1; i++) {
+      const [x0, y0] = rawOutline[i];
+      const [x1, y1] = rawOutline[i + 1];
+      outline.push([x0, y0]);
+
+      const segLen = Math.hypot(x1 - x0, y1 - y0);
+      if (segLen > 12 && i > 0 && i < rawOutline.length - 2) {
+        const midX = (x0 + x1) * 0.5;
+        const midY = (y0 + y1) * 0.5;
+        const jitter = Math.sin((i + 1) * 17.3 + seed * 31.7) * cragAmp;
+        outline.push([midX, Math.min(baseY, midY + jitter)]);
+      }
+    }
+    outline.push(rawOutline[rawOutline.length - 1]);
+
+    // Locate highest point (lowest y) for label anchor & summit details
+    let tipX = cx;
+    let tipY = baseY - peakH;
+    let minY = Infinity;
+    for (const [px, py] of rawOutline) {
+      if (py < minY) {
+        minY = py;
+        tipX = px;
+        tipY = py;
+      }
+    }
+
+    const ridges: Array<Array<[number, number]>> =
+      peak.ridgeLines && peak.ridgeLines.length > 0
+        ? peak.ridgeLines.map((line) =>
+            line.map(([u, h]) => [cx + u * halfW, baseY - h * peakH] as [number, number])
+          )
+        : [
+            [
+              [tipX, tipY],
+              [tipX + halfW * 0.05, baseY - peakH * 0.55],
+              [tipX + halfW * 0.11, baseY],
+            ],
+          ];
+
+    return { outline, tipX, tipY, ridges };
+  }
+
+  const fallback = getPeakVertices(peak.shape, cx, baseY, halfW, peakH);
+  return {
+    outline: fallback.outline,
+    tipX: fallback.tipX,
+    tipY: fallback.tipY,
+    ridges: [fallback.ridgeSplit],
+  };
+}
+
 function drawSkyAndSun(
   ctx: CanvasRenderingContext2D,
   mountain: MountainDefinition,
@@ -293,21 +382,26 @@ function drawContinuousRidgeBase(
   baseY: number,
   amp: number,
   fillColor: string,
+  fogColor: string,
   panPx: number,
   seed: number
 ): void {
-  const steps = 28;
-  ctx.fillStyle = fillColor;
+  const steps = 44;
+  const ridgeGrad = ctx.createLinearGradient(0, baseY - amp, 0, baseY + amp * 1.1);
+  ridgeGrad.addColorStop(0, fillColor);
+  ridgeGrad.addColorStop(1, blendHex(fillColor, fogColor, 0.32));
+  ctx.fillStyle = ridgeGrad;
   ctx.beginPath();
   ctx.moveTo(-40, viewHeight + 10);
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const x = lerp(-40, viewWidth + 40, t);
-    const wave =
-      Math.sin(t * 7.2 + seed + panPx * 0.008) * 0.45 +
-      Math.cos(t * 13.7 + seed * 1.7 + panPx * 0.011) * 0.30 +
-      Math.sin(t * 21.3 + seed * 0.6) * 0.15;
-    const y = baseY - (0.35 + wave * 0.28) * amp;
+    // Ridged alpine noise: abs(sin) creates sharper valley saddles and rocky crests
+    const n1 = 1 - Math.abs(Math.sin(t * 5.4 + seed + panPx * 0.006));
+    const n2 = 1 - Math.abs(Math.cos(t * 11.8 + seed * 1.9 + panPx * 0.009));
+    const n3 = Math.sin(t * 27.3 + seed * 0.7) * 0.5 + 0.5;
+    const h = n1 * 0.48 + n2 * 0.34 + n3 * 0.18;
+    const y = baseY - (0.12 + h * 0.46) * amp;
     ctx.lineTo(x, y);
   }
   ctx.lineTo(viewWidth + 40, viewHeight + 10);
@@ -326,11 +420,24 @@ function drawPeakMass(
   litColor: string,
   shadowColor: string,
   snowColor: string,
-  rimAlpha: number
+  fogColor: string,
+  sunFromRight: boolean,
+  rimAlpha: number,
+  elapsedSec: number
 ): { tipX: number; tipY: number } {
-  const { outline, tipX, tipY, ridgeSplit } = getPeakVertices(peak.shape, cx, baseY, halfW, peakH);
+  const seed = hashPeakSeed(peak.name);
+  const { outline, tipX, tipY, ridges } = buildPeakGeometry(peak, cx, baseY, halfW, peakH, seed);
 
-  // Main body polygon
+  // Blend authentic rock geology tone while respecting aerial perspective by depth layer
+  const toneWeight = peak.layer === 0 ? 0.22 : peak.layer === 1 ? 0.36 : 0.48;
+  const effBase = peak.rockTone ? blendHex(baseColor, peak.rockTone, toneWeight) : baseColor;
+  const effLit = peak.rockTone
+    ? blendHex(litColor, blendHex(peak.rockTone, '#ffffff', 0.26), toneWeight * 0.85)
+    : litColor;
+  const effShadow = peak.rockTone
+    ? blendHex(shadowColor, blendHex(peak.rockTone, '#0f172a', 0.45), toneWeight * 0.75)
+    : shadowColor;
+
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(outline[0][0], outline[0][1]);
@@ -339,59 +446,393 @@ function drawPeakMass(
   }
   ctx.closePath();
 
-  const bodyGrad = ctx.createLinearGradient(cx - halfW, tipY, cx + halfW, baseY);
-  bodyGrad.addColorStop(0, litColor);
-  bodyGrad.addColorStop(0.52, baseColor);
-  bodyGrad.addColorStop(1, shadowColor);
+  // Sun-direction-aware body gradient
+  const sunSign = sunFromRight ? 1 : -1;
+  const bodyGrad = ctx.createLinearGradient(
+    cx + sunSign * halfW * 0.78,
+    tipY,
+    cx - sunSign * halfW * 0.78,
+    baseY
+  );
+  bodyGrad.addColorStop(0, effLit);
+  bodyGrad.addColorStop(0.48, effBase);
+  bodyGrad.addColorStop(1, effShadow);
   ctx.fillStyle = bodyGrad;
   ctx.fill();
 
-  // Clip interior for sharp sunlit/shadow facets and snow cap
+  // Clip interior for multi-facet shadows, rock strata, scree & alpine snow
   ctx.clip();
 
-  // Shadowed right-hand alpine facet along ridge split
-  ctx.fillStyle = hexWithAlpha('#0f172a', 0.26);
-  ctx.beginPath();
-  ctx.moveTo(ridgeSplit[0][0], ridgeSplit[0][1]);
-  for (let i = 1; i < ridgeSplit.length; i++) {
-    ctx.lineTo(ridgeSplit[i][0], ridgeSplit[i][1]);
-  }
-  ctx.lineTo(cx + halfW + 10, baseY + 4);
-  ctx.lineTo(cx + halfW + 10, tipY - 8);
-  ctx.closePath();
-  ctx.fill();
+  // 1. Directional sunlit & shadowed alpine facets along real structural ridgeLines
+  const shadowDir = sunFromRight ? -1 : 1; // shadows fall away from the sun
+  const shadowEdgeX = shadowDir < 0 ? cx - halfW - 14 : cx + halfW + 14;
+  const litEdgeX = shadowDir < 0 ? cx + halfW + 14 : cx - halfW - 14;
 
-  // Snow cap polygon on high/snowy peaks
-  if (peak.snowCap) {
-    const capH = peakH * (peak.layer === 0 ? 0.34 : peak.layer === 1 ? 0.30 : 0.26);
-    ctx.fillStyle = hexWithAlpha(snowColor, peak.layer === 0 ? 0.56 : 0.72);
+  for (let ri = 0; ri < ridges.length; ri++) {
+    const ridge = ridges[ri];
+    if (ridge.length < 2) continue;
+
+    // Shadowed dihedral face on the lee side of the arête
+    const facetAlpha =
+      (ri === 0 ? 0.28 : 0.17) * (peak.layer === 0 ? 0.72 : peak.layer === 1 ? 0.90 : 1.05);
+    const facetGrad = ctx.createLinearGradient(
+      ridge[0][0],
+      ridge[0][1],
+      ridge[0][0] + shadowDir * halfW * 0.65,
+      baseY
+    );
+    facetGrad.addColorStop(0, hexWithAlpha('#0b1426', facetAlpha));
+    facetGrad.addColorStop(0.75, hexWithAlpha(effShadow, facetAlpha * 0.92));
+    facetGrad.addColorStop(1, hexWithAlpha('#0b1426', facetAlpha * 0.45));
+    ctx.fillStyle = facetGrad;
+
     ctx.beginPath();
-    ctx.moveTo(cx - halfW, tipY - 4);
-    ctx.lineTo(cx + halfW, tipY - 4);
-    ctx.lineTo(cx + halfW * 0.42, tipY + capH * 0.96);
-    ctx.lineTo(cx + halfW * 0.16, tipY + capH * 0.62);
-    ctx.lineTo(cx - halfW * 0.06, tipY + capH * 1.15);
-    ctx.lineTo(cx - halfW * 0.28, tipY + capH * 0.72);
-    ctx.lineTo(cx - halfW * 0.56, tipY + capH * 1.04);
+    ctx.moveTo(ridge[0][0], ridge[0][1]);
+    for (let j = 1; j < ridge.length; j++) {
+      ctx.lineTo(ridge[j][0], ridge[j][1]);
+    }
+    ctx.lineTo(shadowEdgeX, baseY + 6);
+    ctx.lineTo(shadowEdgeX, ridge[0][1] - 10);
+    ctx.closePath();
+    ctx.fill();
+
+    // Warm sunlit catchlight wedge on the sun-facing side of the primary arête
+    if (ri === 0) {
+      const catchAlpha = peak.layer === 0 ? 0.14 : peak.layer === 1 ? 0.20 : 0.25;
+      const litGrad = ctx.createLinearGradient(
+        ridge[0][0],
+        ridge[0][1],
+        ridge[0][0] - shadowDir * halfW * 0.42,
+        baseY
+      );
+      litGrad.addColorStop(0, hexWithAlpha(effLit, catchAlpha));
+      litGrad.addColorStop(1, hexWithAlpha(effLit, 0));
+      ctx.fillStyle = litGrad;
+
+      ctx.beginPath();
+      ctx.moveTo(ridge[0][0], ridge[0][1]);
+      for (let j = 1; j < ridge.length; j++) {
+        ctx.lineTo(ridge[j][0], ridge[j][1]);
+      }
+      ctx.lineTo(litEdgeX, baseY + 6);
+      ctx.lineTo(litEdgeX, ridge[0][1] - 10);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // 2. Geological rock strata, buttress ribs & gully grooves
+  const ribCount = peak.layer === 2 ? 6 : peak.layer === 1 ? 4 : 2;
+  ctx.lineWidth = peak.layer === 2 ? 1.1 : 0.8;
+  for (let k = 0; k < ribCount; k++) {
+    const frac = (k + 0.6) / (ribCount + 0.4);
+    const u = lerp(-0.68, 0.68, frac) + Math.sin(seed * 19 + k * 4.1) * 0.06;
+    const rx = cx + u * halfW;
+    const ryStart = tipY + peakH * (0.14 + ((k * 0.19 + seed) % 0.34));
+    const drift = (peak.shape === 'wall' ? 0.04 : 0.14) * halfW * (u < 0 ? -1 : 1);
+
+    ctx.strokeStyle =
+      k % 2 === 0
+        ? hexWithAlpha('#0b1426', peak.layer === 0 ? 0.11 : 0.18)
+        : hexWithAlpha(effLit, peak.layer === 0 ? 0.08 : 0.14);
+    ctx.beginPath();
+    ctx.moveTo(rx, ryStart);
+    ctx.quadraticCurveTo(rx + drift * 0.55, lerp(ryStart, baseY, 0.52), rx + drift, baseY + 2);
+    ctx.stroke();
+  }
+
+  // Subtle horizontal bedding strata on tabular/wall/dolomite peaks
+  if ((peak.shape === 'wall' || peak.shape === 'crater') && peak.layer >= 1) {
+    ctx.strokeStyle = hexWithAlpha('#0f172a', 0.13);
+    ctx.lineWidth = 0.9;
+    for (let s = 0; s < 3; s++) {
+      const sy = tipY + peakH * (0.30 + s * 0.19);
+      ctx.beginPath();
+      ctx.moveTo(cx - halfW * 0.72, sy + 2);
+      ctx.quadraticCurveTo(cx, sy - 3, cx + halfW * 0.72, sy + 1);
+      ctx.stroke();
+    }
+  }
+
+  // 3. Signature limestone scree fan (tartera) pouring down from the col/flank
+  if (peak.landmarkDetail === 'scree_fan') {
+    const screeX = cx - sunSign * halfW * 0.14;
+    const screeTopY = tipY + peakH * 0.42;
+    const screeGrad = ctx.createLinearGradient(screeX, screeTopY, screeX, baseY);
+    screeGrad.addColorStop(0, hexWithAlpha('#e2e8f0', 0.42));
+    screeGrad.addColorStop(0.65, hexWithAlpha('#cbd5e1', 0.30));
+    screeGrad.addColorStop(1, hexWithAlpha(fogColor, 0.14));
+    ctx.fillStyle = screeGrad;
+    ctx.beginPath();
+    ctx.moveTo(screeX, screeTopY);
+    ctx.lineTo(screeX + halfW * 0.34, baseY + 2);
+    ctx.lineTo(screeX - halfW * 0.30, baseY + 2);
     ctx.closePath();
     ctx.fill();
   }
 
+  // 4. Authentic alpine snow & glacier rendering based on snowStyle
+  const snowStyle = peak.snowStyle ?? (peak.snowCap ? 'cap' : 'none');
+  const snowBaseAlpha = peak.layer === 0 ? 0.58 : peak.layer === 1 ? 0.76 : 0.86;
+  const shadedSnow = blendHex(snowColor, '#93c5fd', 0.36);
+
+  if (snowStyle === 'glacier') {
+    // Broad luminous snow & glacial ice blanket covering upper slopes + blue crevasse shadows
+    const snowBottom = tipY + peakH * 0.64;
+    const glacierGrad = ctx.createLinearGradient(
+      cx + sunSign * halfW * 0.4,
+      tipY,
+      cx - sunSign * halfW * 0.4,
+      snowBottom
+    );
+    glacierGrad.addColorStop(0, hexWithAlpha('#ffffff', snowBaseAlpha));
+    glacierGrad.addColorStop(0.55, hexWithAlpha(snowColor, snowBaseAlpha * 0.92));
+    glacierGrad.addColorStop(1, hexWithAlpha(shadedSnow, snowBaseAlpha * 0.72));
+    ctx.fillStyle = glacierGrad;
+
+    ctx.beginPath();
+    ctx.moveTo(cx - halfW, tipY - 6);
+    ctx.lineTo(cx + halfW, tipY - 6);
+    ctx.lineTo(cx + halfW * 0.72, snowBottom - peakH * 0.04);
+    ctx.lineTo(cx + halfW * 0.44, snowBottom - peakH * 0.14);
+    ctx.lineTo(cx + halfW * 0.18, snowBottom + peakH * 0.10);
+    ctx.lineTo(cx - halfW * 0.08, snowBottom - peakH * 0.08);
+    ctx.lineTo(cx - halfW * 0.34, snowBottom + peakH * 0.08);
+    ctx.lineTo(cx - halfW * 0.64, snowBottom - peakH * 0.10);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle shadowed snow face on the lee side of the primary ridge
+    if (ridges[0] && ridges[0].length >= 2) {
+      ctx.fillStyle = hexWithAlpha('#60a5fa', 0.22);
+      ctx.beginPath();
+      ctx.moveTo(ridges[0][0][0], ridges[0][0][1]);
+      for (let j = 1; j < ridges[0].length; j++) {
+        ctx.lineTo(ridges[0][j][0], Math.min(snowBottom, ridges[0][j][1]));
+      }
+      ctx.lineTo(shadowEdgeX, snowBottom);
+      ctx.lineTo(shadowEdgeX, tipY - 6);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (snowStyle === 'couloirs') {
+    // Crisp snow cornices along upper summit + steep snow-filled gullies between dark rock ribs
+    const capH = peakH * 0.32;
+    ctx.fillStyle = hexWithAlpha(snowColor, snowBaseAlpha * 0.88);
+    ctx.beginPath();
+    ctx.moveTo(cx - halfW, tipY - 6);
+    ctx.lineTo(cx + halfW, tipY - 6);
+    ctx.lineTo(cx + halfW * 0.56, tipY + capH * 0.78);
+    ctx.lineTo(cx + halfW * 0.32, tipY + capH * 0.44);
+    ctx.lineTo(cx + halfW * 0.12, tipY + capH * 1.18);
+    ctx.lineTo(cx - halfW * 0.08, tipY + capH * 0.58);
+    ctx.lineTo(cx - halfW * 0.28, tipY + capH * 1.24);
+    ctx.lineTo(cx - halfW * 0.52, tipY + capH * 0.62);
+    ctx.closePath();
+    ctx.fill();
+
+    // Deep tapered snow couloirs descending down the cliff face
+    for (let c = 0; c < 3; c++) {
+      const cu = -0.34 + c * 0.34 + Math.sin(seed * 13 + c * 3.2) * 0.05;
+      const gx = cx + cu * halfW;
+      const gy0 = tipY + peakH * (0.14 + (c % 2) * 0.08);
+      const gy1 = tipY + peakH * (0.62 + (c % 2) * 0.14);
+      const gw = Math.max(2.2, halfW * 0.055);
+      ctx.fillStyle = hexWithAlpha(c === 1 ? snowColor : shadedSnow, snowBaseAlpha * 0.74);
+      ctx.beginPath();
+      ctx.moveTo(gx - gw * 0.4, gy0);
+      ctx.lineTo(gx + gw * 0.4, gy0);
+      ctx.lineTo(gx + gw * 1.4 + shadowDir * halfW * 0.06, gy1);
+      ctx.lineTo(gx - gw * 0.8 + shadowDir * halfW * 0.06, gy1);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (snowStyle === 'patches') {
+    // High-altitude sheltered snowfields tucked into bowls & upper cols
+    for (let p = 0; p < 3; p++) {
+      const pu = -0.36 + p * 0.36 + Math.sin(seed * 9 + p * 5) * 0.05;
+      const px = cx + pu * halfW;
+      const py = tipY + peakH * (0.20 + (p % 2) * 0.16);
+      const rx = halfW * (0.16 + (p === 1 ? 0.06 : 0));
+      const ry = peakH * 0.085;
+      ctx.fillStyle = hexWithAlpha(p === 1 ? snowColor : shadedSnow, snowBaseAlpha * 0.78);
+      ctx.beginPath();
+      ctx.moveTo(px - rx, py + ry * 0.4);
+      ctx.quadraticCurveTo(px - rx * 0.2, py - ry * 0.9, px + rx * 0.7, py - ry * 0.2);
+      ctx.quadraticCurveTo(px + rx * 0.4, py + ry * 1.1, px - rx * 0.5, py + ry * 0.7);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (snowStyle === 'rim') {
+    // Frost/snow dusting hugging the volcanic caldera rim & upper ash chutes
+    const rimH = peakH * 0.24;
+    ctx.fillStyle = hexWithAlpha(snowColor, snowBaseAlpha * 0.78);
+    ctx.beginPath();
+    ctx.moveTo(cx - halfW * 0.65, tipY - 4);
+    ctx.lineTo(cx + halfW * 0.65, tipY - 4);
+    ctx.lineTo(cx + halfW * 0.46, tipY + rimH * 0.9);
+    ctx.lineTo(cx + halfW * 0.20, tipY + rimH * 0.52);
+    ctx.lineTo(cx, tipY + rimH * 1.15);
+    ctx.lineTo(cx - halfW * 0.22, tipY + rimH * 0.56);
+    ctx.lineTo(cx - halfW * 0.48, tipY + rimH * 0.95);
+    ctx.closePath();
+    ctx.fill();
+  } else if (snowStyle === 'cap') {
+    // Wind-scoured alpine summit snow draping sunlit ridges & gullies
+    const capH = peakH * (peak.layer === 0 ? 0.34 : 0.30);
+    ctx.fillStyle = hexWithAlpha(snowColor, snowBaseAlpha * 0.86);
+    ctx.beginPath();
+    ctx.moveTo(cx - halfW, tipY - 4);
+    ctx.lineTo(cx + halfW, tipY - 4);
+    ctx.lineTo(cx + halfW * 0.46, tipY + capH * 0.94);
+    ctx.lineTo(cx + halfW * 0.18, tipY + capH * 0.58);
+    ctx.lineTo(cx - halfW * 0.04, tipY + capH * 1.14);
+    ctx.lineTo(cx - halfW * 0.26, tipY + capH * 0.68);
+    ctx.lineTo(cx - halfW * 0.54, tipY + capH * 1.02);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 5. Hanging glacier tongue / serac ice wall
+  if (peak.landmarkDetail === 'glacier_tongue') {
+    const gx = cx + sunSign * halfW * 0.06;
+    const gy0 = tipY + peakH * 0.34;
+    const gy1 = tipY + peakH * 0.78;
+    const tongueGrad = ctx.createLinearGradient(gx, gy0, gx, gy1);
+    tongueGrad.addColorStop(0, hexWithAlpha('#e0f2fe', 0.68));
+    tongueGrad.addColorStop(0.7, hexWithAlpha('#bae6fd', 0.54));
+    tongueGrad.addColorStop(1, hexWithAlpha('#38bdf8', 0.32));
+    ctx.fillStyle = tongueGrad;
+    ctx.beginPath();
+    ctx.moveTo(gx - halfW * 0.24, gy0);
+    ctx.quadraticCurveTo(gx, gy0 - peakH * 0.05, gx + halfW * 0.24, gy0 + peakH * 0.04);
+    ctx.quadraticCurveTo(gx + halfW * 0.16, lerp(gy0, gy1, 0.55), gx + halfW * 0.10, gy1);
+    ctx.lineTo(gx - halfW * 0.14, gy1 - peakH * 0.04);
+    ctx.quadraticCurveTo(gx - halfW * 0.20, lerp(gy0, gy1, 0.55), gx - halfW * 0.24, gy0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Blue serac fracture lip
+    ctx.strokeStyle = hexWithAlpha('#38bdf8', 0.48);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(gx - halfW * 0.14, gy1 - peakH * 0.04);
+    ctx.lineTo(gx + halfW * 0.10, gy1);
+    ctx.stroke();
+  }
+
+  // 6. Aerial perspective base haze blending mountain foot into valley mist
+  const hazeAlpha = peak.layer === 0 ? 0.42 : peak.layer === 1 ? 0.24 : 0.12;
+  const baseHaze = ctx.createLinearGradient(0, baseY - peakH * 0.36, 0, baseY + 2);
+  baseHaze.addColorStop(0, hexWithAlpha(fogColor, 0));
+  baseHaze.addColorStop(1, hexWithAlpha(fogColor, hazeAlpha));
+  ctx.fillStyle = baseHaze;
+  ctx.fillRect(cx - halfW - 6, baseY - peakH * 0.36, halfW * 2 + 12, peakH * 0.38 + 4);
+
   ctx.restore();
 
-  // Delicate crisp sunlit rim along left slope for alpine poster separation
+  // 7. Unclipped authentic summit landmarks (rising cleanly above silhouette)
+  if (peak.landmarkDetail === 'antennas') {
+    // Bola del Mundo's iconic 3 red-and-white TV transmitter towers ("cohetes")
+    ctx.save();
+    const towerH = Math.max(9, peakH * 0.16);
+    const offsets = [-halfW * 0.11, 0, halfW * 0.11];
+    const heights = [towerH * 0.82, towerH, towerH * 0.86];
+    for (let ti = 0; ti < offsets.length; ti++) {
+      const tx = tipX + offsets[ti];
+      const tyBase = tipY + 1.5;
+      const th = heights[ti];
+      // White base half
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.90)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(tx, tyBase);
+      ctx.lineTo(tx, tyBase - th * 0.52);
+      ctx.stroke();
+      // Red upper half
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.92)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(tx, tyBase - th * 0.52);
+      ctx.lineTo(tx, tyBase - th);
+      ctx.stroke();
+    }
+    // Subtle pulsing aviation warning beacon on central tower
+    const blink = 0.45 + 0.55 * Math.sin(elapsedSec * 3.2);
+    ctx.fillStyle = `rgba(248, 113, 113, ${blink.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(tipX, tipY - towerH + 1, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else if (peak.landmarkDetail === 'fumarole') {
+    // Animated rising volcanic steam/sulfur plume from Etna's craters
+    ctx.save();
+    const craterX = cx + halfW * 0.02;
+    const craterY = tipY + peakH * 0.14;
+    for (let fi = 0; fi < 4; fi++) {
+      const phase = ((elapsedSec * 0.24 + fi * 0.25 + seed) % 1);
+      const driftX = (sunFromRight ? -1 : 1) * phase * halfW * 0.48 + Math.sin(elapsedSec * 1.3 + fi) * 3;
+      const riseY = phase * peakH * 0.55;
+      const r = 4 + phase * (peak.layer === 2 ? 15 : 10);
+      const alpha = (1 - phase) * (peak.layer === 2 ? 0.34 : 0.22);
+      const sg = ctx.createRadialGradient(craterX + driftX, craterY - riseY, 1, craterX + driftX, craterY - riseY, r);
+      sg.addColorStop(0, `rgba(241, 245, 249, ${alpha.toFixed(2)})`);
+      sg.addColorStop(1, 'rgba(241, 245, 249, 0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(craterX + driftX, craterY - riseY, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Faint warm volcanic glow inside near crater rim
+    if (peak.layer === 2) {
+      const glowPulse = 0.22 + 0.10 * Math.sin(elapsedSec * 2.1);
+      const vg = ctx.createRadialGradient(craterX, craterY + 2, 1, craterX, craterY + 2, halfW * 0.22);
+      vg.addColorStop(0, `rgba(251, 146, 60, ${glowPulse.toFixed(2)})`);
+      vg.addColorStop(1, 'rgba(251, 146, 60, 0)');
+      ctx.fillStyle = vg;
+      ctx.beginPath();
+      ctx.arc(craterX, craterY + 2, halfW * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  } else if (peak.landmarkDetail === 'towers') {
+    // Crisp sunlit vertical pinnacle highlights for Dolomite campanili & Chamonix needles
+    ctx.save();
+    ctx.strokeStyle = hexWithAlpha(effLit, peak.layer === 2 ? 0.48 : 0.32);
+    ctx.lineWidth = 1.0;
+    for (let i = 1; i < outline.length - 1; i++) {
+      const prev = outline[i - 1];
+      const curr = outline[i];
+      const next = outline[i + 1];
+      // Highlight local sharp spire tips
+      if (curr[1] < prev[1] && curr[1] < next[1]) {
+        ctx.beginPath();
+        ctx.moveTo(curr[0], curr[1]);
+        ctx.lineTo(curr[0] + sunSign * 1.5, Math.min(baseY, curr[1] + peakH * 0.22));
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // 8. Delicate sun-facing rim highlight along ridge segments oriented toward the sun
   if (rimAlpha > 0.02) {
     ctx.save();
-    ctx.strokeStyle = hexWithAlpha(litColor, rimAlpha);
-    ctx.lineWidth = peak.layer === 2 ? 1.5 : 1.0;
+    ctx.strokeStyle = hexWithAlpha(effLit, rimAlpha);
+    ctx.lineWidth = peak.layer === 2 ? 1.4 : 0.95;
     ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(outline[0][0], outline[0][1]);
-    const midIdx = Math.ceil(outline.length * 0.5);
-    for (let i = 1; i <= midIdx; i++) {
-      ctx.lineTo(outline[i][0], outline[i][1]);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < outline.length - 1; i++) {
+      const [x0, y0] = outline[i];
+      const [x1, y1] = outline[i + 1];
+      // Segment faces the sun if ascending toward the sun side (sunFromRight: descending left->right; !sunFromRight: ascending left->right)
+      const facesSun = sunFromRight ? y1 > y0 : y1 < y0;
+      if (!facesSun) continue;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
     }
-    ctx.stroke();
     ctx.restore();
   }
 
@@ -926,6 +1367,7 @@ export function drawSummitPanorama(
     },
   ];
 
+  const sunFromRight = spec.sunX > 0.5;
   const projectedPeaks: ProjectedPeakPoint[] = [];
 
   // 2. Render 3 layered surrounding mountain ranges + horizon feature between mid & far layers
@@ -940,6 +1382,7 @@ export function drawSummitPanorama(
       cfg.baseY,
       cfg.maxH * 0.52,
       blendHex(cfg.baseColor, palette.fogTint, li === 0 ? 0.24 : li === 1 ? 0.14 : 0.06),
+      palette.fogTint,
       layerPan,
       cfg.ridgeSeed
     );
@@ -962,7 +1405,10 @@ export function drawSummitPanorama(
         cfg.litColor,
         cfg.shadowColor,
         palette.snowOrDust,
-        cfg.rimAlpha
+        palette.fogTint,
+        sunFromRight,
+        cfg.rimAlpha,
+        safeTime
       );
 
       projectedPeaks.push({

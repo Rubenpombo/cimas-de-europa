@@ -104,4 +104,38 @@ describe('Summit Panorama Views — All 14 Mountains', () => {
       }
     }
   });
+
+  it('defines realistic custom silhouettes and structural ridge lines for every surrounding peak', () => {
+    for (const mountain of ALL_MOUNTAINS) {
+      const spec = getSummitPanorama(mountain.id);
+      for (const peak of spec.surroundingPeaks) {
+        expect(peak.profile, `${mountain.id} -> ${peak.name} missing custom profile`).toBeDefined();
+        const profile = peak.profile!;
+        expect(profile.length).toBeGreaterThanOrEqual(9);
+        expect(profile[0]).toEqual([-1.0, 0.0]);
+        expect(profile[profile.length - 1]).toEqual([1.0, 0.0]);
+
+        let maxH = 0;
+        for (let i = 0; i < profile.length; i++) {
+          const [u, h] = profile[i];
+          expect(u).toBeGreaterThanOrEqual(-1);
+          expect(u).toBeLessThanOrEqual(1);
+          expect(h).toBeGreaterThanOrEqual(0);
+          expect(h).toBeLessThanOrEqual(1);
+          if (i > 0) {
+            expect(u).toBeGreaterThan(profile[i - 1][0]);
+          }
+          if (h > maxH) maxH = h;
+        }
+        expect(maxH).toBeCloseTo(1.0, 5);
+
+        expect(peak.ridgeLines, `${mountain.id} -> ${peak.name} missing ridgeLines`).toBeDefined();
+        expect(peak.ridgeLines!.length).toBeGreaterThanOrEqual(1);
+        for (const ridge of peak.ridgeLines!) {
+          expect(ridge.length).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+  });
 });
+
