@@ -1,0 +1,18 @@
+{
+  "name": "CIMAS — Escalada de Precisión",
+  "short_name": "CIMAS",
+  "description": "Escala 14 cumbres míticas de España y Europa presa a presa con un solo dedo.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101826",
+  "theme_color": "#101826",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

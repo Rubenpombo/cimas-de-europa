@@ -1,0 +1,296 @@
+import type { MountainDefinition } from '../types/mountain';
+import { makeHold } from './shared';
+
+/**
+ * Mulhacén (3.479 m) — Techo de la península ibérica.
+ * Sierra Nevada, Granada (Andalucía, España).
+ * Parque Nacional de Sierra Nevada · Reserva de la Biosfera UNESCO.
+ */
+export const mulhacenMountain: MountainDefinition = {
+  id: 'mulhacen',
+  order: 5,
+  name: 'Mulhacén',
+  localName: 'Muley Hacén',
+  country: 'España',
+  region: 'Granada, Andalucía',
+  range: 'Sierra Nevada (Cordillera Penibética)',
+  summitElevationM: 3479,
+  baseElevationM: 2500,
+  coordinates: '37°03′12″N 03°18′41″O',
+  protectedArea: 'Parque Nacional de Sierra Nevada · Reserva de la Biosfera UNESCO',
+  culturalNote:
+    'Nombrado en memoria del sultán nazarí Abu al-Hasan Ali (Muley Hacén), que según la leyenda granadina reposa en su cumbre mirando hacia la Alhambra y el Mediterráneo. Respeta los borreguiles, las lagunas glaciares y los más de sesenta endemismos vegetales del Parque Nacional de Sierra Nevada.',
+  difficulty: 2,
+  difficultyLabel: 'Moderado',
+  estimatedTimeSec: 105,
+  summitY: 2140,
+  palette: {
+    skyTop: '#0d3b7a',
+    skyMid: '#2474b8',
+    skyBottom: '#f2c879',
+    sunOrMoon: '#fff4bd',
+    distantRange: '#3c5f87',
+    midSilhouette: '#444f63',
+    rockBase: '#4c5563',
+    rockShadow: '#272f3b',
+    rockHighlight: '#b08657',
+    accent: '#f5b82e',
+    snowOrDust: '#f5f9ff',
+    fogTint: 'rgba(246, 224, 172, 0.24)',
+  },
+  // Perfil 16 puntos: diente del Veleta a la izquierda, circo de la Caldera,
+  // desplome escarpado de la Cara Norte y amplia loma soleada de la Cara Sur.
+  silhouetteProfile: [
+    0.24, 0.42, 0.72, 0.56,
+    0.44, 0.50, 0.80, 0.96,
+    0.93, 0.84, 0.75, 0.66,
+    0.57, 0.47, 0.36, 0.25,
+  ],
+  signatureMechanic: 'sun_glare_melt',
+  signatureTitle: 'Solana y Escarcha',
+  signatureVisualCue:
+    'El sol andaluz alterna lajas secas y películas de escarcha fundida: salta cuando brille el bronce seco.',
+  uniqueHazardName: 'Deslumbre de Solana y Deshielo',
+  ambientAudioProfile: 'mediterranean',
+  sections: [
+    {
+      id: 'valle-poqueira',
+      name: 'Valle del Poqueira',
+      nameEn: 'Poqueira Valley',
+      startY: 0,
+      endY: 540,
+      elevationStartM: 2500,
+      elevationEndM: 2780,
+      skyShift: 'rgba(244, 200, 118, 0.14)',
+      ambientNote:
+        'Desde el Refugio de Poqueira (2.500 m), las veredas de pizarra y borreguiles ascienden junto al río Mulhacén bajo la luz limpia de la Alpujarra.',
+      windBase: 0.08,
+      hazardIntensity: 0.18,
+    },
+    {
+      id: 'lajas-caldera',
+      name: 'Lajas de la Caldera',
+      nameEn: 'La Caldera Schist Slabs',
+      startY: 540,
+      endY: 1120,
+      elevationStartM: 2780,
+      elevationEndM: 3060,
+      skyShift: 'rgba(56, 138, 212, 0.10)',
+      ambientNote:
+        'Lajas oscuras de micaesquisto con destellos bronce rodean el circo glaciar y la Laguna de la Caldera, a 3.050 metros de altitud.',
+      windBase: 0.16,
+      hazardIntensity: 0.38,
+    },
+    {
+      id: 'pared-solana-escarcha',
+      name: 'Pared de Solana y Escarcha',
+      nameEn: 'Sunlit Frost Wall',
+      startY: 1120,
+      endY: 1680,
+      elevationStartM: 3060,
+      elevationEndM: 3310,
+      skyShift: 'rgba(255, 240, 190, 0.18)',
+      ambientNote:
+        'El sol mediterráneo derrite los neveros de la cara sur mientras la umbría norte retiene placas de hielo vivo; cada presa alterna su tacto.',
+      windBase: -0.22,
+      hazardIntensity: 0.55,
+    },
+    {
+      id: 'vertice-mulhacen',
+      name: 'Vértice del Mulhacén',
+      nameEn: 'Mulhacén Summit Ridge',
+      startY: 1680,
+      endY: 2140,
+      elevationStartM: 3310,
+      elevationEndM: 3479,
+      skyShift: 'rgba(22, 82, 168, 0.16)',
+      ambientNote:
+        'El techo de la península ibérica (3.479 m): en jornadas despejadas la vista abarca desde Granada y el Veleta hasta el mar Mediterráneo y el Rif.',
+      windBase: 0.25,
+      hazardIntensity: 0.62,
+    },
+  ],
+  landmarks: [
+    {
+      name: 'Refugio Poqueira',
+      y: 65,
+      side: 'left',
+      kind: 'refuge',
+    },
+    {
+      name: 'Vivac de la Caldera',
+      y: 1180,
+      side: 'left',
+      kind: 'shelter',
+    },
+    {
+      name: 'Vértice Geodésico',
+      y: 2140,
+      side: 'center',
+      kind: 'cross',
+    },
+  ],
+  fauna: [
+    {
+      id: 'mul-fauna-ibex',
+      name: 'Cabra montés de Sierra Nevada',
+      nameEn: 'Sierra Nevada Ibex',
+      species: 'Capra pyrenaica hispanica',
+      yRange: [180, 1280],
+      iconKind: 'ibex',
+      fact: 'Emblema de Sierra Nevada, trepa con soltura sobre las lajas de micaesquisto hasta los pastizales de borreguiles por encima de los 3.000 metros.',
+    },
+    {
+      id: 'mul-fauna-chough',
+      name: 'Chova piquirroja',
+      nameEn: 'Red-billed Chough',
+      species: 'Pyrrhocorax pyrrhocorax',
+      yRange: [640, 1820],
+      iconKind: 'bird',
+      fact: 'Sierra Nevada acoge una de las mayores poblaciones europeas de este córvido de pico rojo, bioindicador de los ecosistemas de alta montaña.',
+    },
+    {
+      id: 'mul-fauna-eagle',
+      name: 'Águila real',
+      nameEn: 'Golden Eagle',
+      species: 'Aquila chrysaetos',
+      yRange: [1150, 2100],
+      iconKind: 'eagle',
+      fact: 'Aprovecha las térmicas cálidas de la vertiente sur para patrullar los circos glaciares y crestas entre el Mulhacén y el Veleta.',
+    },
+  ],
+  collectibles: [
+    {
+      id: 'mul-col-laja',
+      name: 'Laja de Micaesquisto Bronce',
+      nameEn: 'Bronze Mica-Schist Slab',
+      category: 'relic',
+      holdId: 'mul-9',
+      description:
+        'Fragmento metamórfico oscuro veteado de mica brillante que refleja la luz del sol andaluz en el circo de la Caldera.',
+      rewardCoins: 40,
+    },
+    {
+      id: 'mul-col-pluma',
+      name: 'Pluma de Chova Piquirroja',
+      nameEn: 'Red-billed Chough Feather',
+      category: 'fauna',
+      holdId: 'mul-19',
+      description:
+        'Pluma negra iridiscente hallada en una cornisa escarchada sobre la Pared de Solana.',
+      rewardCoins: 45,
+    },
+    {
+      id: 'mul-col-brujula',
+      name: 'Brújula del Horizonte Nazarí',
+      nameEn: 'Nasrid Horizon Compass',
+      category: 'gear',
+      holdId: 'mul-26',
+      description:
+        'Homenaje a la memoria de Muley Hacén y a quienes orientan su mirada hacia la Alhambra y el mar Mediterráneo desde los 3.479 metros.',
+      rewardCoins: 55,
+    },
+  ],
+  holds: [
+    // Sección 1: Valle del Poqueira (0..540)
+    makeHold({ id: 'mul-0', x: 210, y: 40, type: 'ledge', branch: 'main', landmarkTag: 'Poqueira' }),
+    makeHold({ id: 'mul-1', x: 168, y: 138, type: 'solid', branch: 'main' }),
+    makeHold({ id: 'mul-2', x: 256, y: 242, type: 'solid', branch: 'main' }),
+    makeHold({ id: 'mul-2b', x: 96, y: 248, type: 'loose', branch: 'risky', crumbleTime: 1.85 }),
+    makeHold({ id: 'mul-3', x: 164, y: 344, type: 'loose', branch: 'main', crumbleTime: 1.9 }),
+    makeHold({ id: 'mul-4', x: 288, y: 382, type: 'solid', branch: 'safe' }),
+    makeHold({ id: 'mul-5', x: 216, y: 486, type: 'ledge', branch: 'main', landmarkTag: 'Río Mulhacén' }),
+
+    // Sección 2: Lajas de la Caldera (540..1120)
+    makeHold({ id: 'mul-6', x: 132, y: 588, type: 'solid', branch: 'main', special: 'sun_frost' }),
+    makeHold({ id: 'mul-6b', x: 318, y: 586, type: 'solid', branch: 'safe' }),
+    makeHold({ id: 'mul-7', x: 256, y: 676, type: 'loose', branch: 'main', crumbleTime: 1.75 }),
+    makeHold({ id: 'mul-8', x: 196, y: 780, type: 'crack', branch: 'main', landmarkTag: 'Lajas del Circo' }),
+    // Rama arriesgada izquierda (micaesquisto suelto + hielo hacia reliquia)
+    makeHold({
+      id: 'mul-9',
+      x: 84,
+      y: 896,
+      type: 'loose',
+      branch: 'risky',
+      special: 'sun_frost',
+      crumbleTime: 1.65,
+      collectibleId: 'mul-col-laja',
+    }),
+    makeHold({ id: 'mul-10', x: 118, y: 1024, type: 'ice', branch: 'risky' }),
+    // Rama segura derecha (solana sur)
+    makeHold({ id: 'mul-11', x: 296, y: 892, type: 'solid', branch: 'safe' }),
+    makeHold({ id: 'mul-12', x: 264, y: 1006, type: 'solid', branch: 'safe', special: 'sun_frost' }),
+    makeHold({ id: 'mul-13', x: 196, y: 1118, type: 'ledge', branch: 'main', landmarkTag: 'Laguna de la Caldera' }),
+
+    // Sección 3: Pared de Solana y Escarcha (1120..1680)
+    makeHold({ id: 'mul-14', x: 108, y: 1224, type: 'solid', branch: 'main', special: 'sun_frost', landmarkTag: 'Vivac de la Caldera' }),
+    makeHold({ id: 'mul-15', x: 244, y: 1316, type: 'loose', branch: 'main', crumbleTime: 1.65 }),
+    makeHold({ id: 'mul-16', x: 336, y: 1396, type: 'solid', branch: 'safe' }),
+    makeHold({ id: 'mul-17', x: 164, y: 1412, type: 'ice', branch: 'risky', special: 'sun_frost' }),
+    makeHold({ id: 'mul-18', x: 224, y: 1500, type: 'crack', branch: 'main', landmarkTag: 'Pared de Solana' }),
+    // Rama arriesgada izquierda (escarcha norte + pluma)
+    makeHold({
+      id: 'mul-19',
+      x: 92,
+      y: 1612,
+      type: 'ice',
+      branch: 'risky',
+      special: 'sun_frost',
+      collectibleId: 'mul-col-pluma',
+    }),
+    // Rama segura derecha (laja soleada)
+    makeHold({ id: 'mul-20', x: 326, y: 1606, type: 'solid', branch: 'safe' }),
+    makeHold({ id: 'mul-21', x: 204, y: 1694, type: 'ledge', branch: 'main', landmarkTag: 'Loma Sur' }),
+
+    // Sección 4: Vértice del Mulhacén (1680..2140)
+    makeHold({ id: 'mul-22', x: 318, y: 1796, type: 'solid', branch: 'main', special: 'sun_frost' }),
+    makeHold({ id: 'mul-23', x: 340, y: 1882, type: 'loose', branch: 'safe', crumbleTime: 1.75 }),
+    makeHold({ id: 'mul-24', x: 194, y: 1906, type: 'ice', branch: 'main', special: 'sun_frost' }),
+    makeHold({ id: 'mul-25', x: 318, y: 1954, type: 'solid', branch: 'safe' }),
+    makeHold({
+      id: 'mul-26',
+      x: 90,
+      y: 1978,
+      type: 'loose',
+      branch: 'risky',
+      special: 'sun_frost',
+      crumbleTime: 1.6,
+      collectibleId: 'mul-col-brujula',
+    }),
+    makeHold({ id: 'mul-27', x: 186, y: 2046, type: 'ledge', branch: 'main', landmarkTag: 'Antecima Norte' }),
+    makeHold({ id: 'mul-28', x: 268, y: 2076, type: 'solid', branch: 'safe', special: 'sun_frost' }),
+    makeHold({ id: 'mul-29', x: 210, y: 2140, type: 'ledge', branch: 'main', landmarkTag: 'Cima Mulhacén (3.479 m)' }),
+  ],
+  fissures: [
+    {
+      id: 'mul-fis-1',
+      y: 1220,
+      height: 34,
+      xMin: 175,
+      xMax: 420,
+      side: 'right',
+      style: 'overhang_roof',
+      label: 'Techo de Micaesquisto',
+    },
+    {
+      id: 'mul-fis-2',
+      y: 1805,
+      height: 34,
+      xMin: 0,
+      xMax: 245,
+      side: 'left',
+      style: 'ice_crevasse',
+      label: 'Grieta de Escarcha Norte',
+    },
+  ],
+  summitReward: {
+    postcardId: 'postcard-mulhacen',
+    postcardTitle: 'Mulhacén · 3.479 m',
+    postcardQuote: 'Del azul cobalto de Sierra Nevada al brillo lejano del Mediterráneo.',
+    flagId: 'flag-mulhacen',
+    flagName: 'Banderín de Sierra Nevada',
+    flagColors: ['#007a3d', '#ffffff', '#f5b82e'],
+    coins: 120,
+  },
+};
