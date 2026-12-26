@@ -252,29 +252,37 @@ function drawSkyAndSun(
   }
   ctx.restore();
 
-  // Concentric European alpine poster sun disc
-  const coreR = 24;
-  for (let ring = 3; ring >= 1; ring--) {
-    ctx.fillStyle = hexWithAlpha(palette.sunOrMoon, 0.06 + (4 - ring) * 0.045);
-    ctx.beginPath();
-    ctx.arc(sunX, sunY, (coreR + ring * 18) * breathe, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.fillStyle = palette.sunOrMoon;
+  // Luminous solar/lunar disc with soft atmospheric bloom
+  const coreR = 22;
+  const sunDisc = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, coreR * 2.6 * breathe);
+  sunDisc.addColorStop(0, '#ffffff');
+  sunDisc.addColorStop(0.32, palette.sunOrMoon);
+  sunDisc.addColorStop(0.65, hexWithAlpha(palette.sunOrMoon, 0.28));
+  sunDisc.addColorStop(1, hexWithAlpha(palette.sunOrMoon, 0));
+  ctx.fillStyle = sunDisc;
   ctx.beginPath();
-  ctx.arc(sunX, sunY, coreR, 0, Math.PI * 2);
+  ctx.arc(sunX, sunY, coreR * 2.6 * breathe, 0, Math.PI * 2);
   ctx.fill();
 
-  // Subtle flat-vector high altitude clouds drifting lazily
+  // Layered volumetric high-altitude clouds drifting lazily across summit sky
   ctx.save();
-  ctx.fillStyle = hexWithAlpha(palette.snowOrDust, 0.18);
-  const driftA = ((elapsedSec * 4.5) % (viewWidth + 190)) - 95;
-  const driftB = ((elapsedSec * 3.1 + viewWidth * 0.55) % (viewWidth + 170)) - 85;
-  ctx.beginPath();
-  ctx.roundRect(driftA - 55, viewHeight * 0.17, 118, 12, 6);
-  ctx.roundRect(driftA - 32, viewHeight * 0.17 - 8, 62, 11, 5.5);
-  ctx.roundRect(driftB - 48, viewHeight * 0.23, 98, 10, 5);
-  ctx.fill();
+  const drawVolumetricCloud = (cx: number, cy: number, cw: number, ch: number, alpha: number) => {
+    ctx.fillStyle = hexWithAlpha(palette.fogTint, alpha * 0.78);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + ch * 0.35, cw * 0.48, ch * 0.38, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = hexWithAlpha(palette.snowOrDust, alpha);
+    ctx.beginPath();
+    ctx.ellipse(cx - cw * 0.22, cy + ch * 0.1, cw * 0.26, ch * 0.48, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + cw * 0.04, cy - ch * 0.14, cw * 0.30, ch * 0.62, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + cw * 0.28, cy + ch * 0.12, cw * 0.22, ch * 0.44, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  const driftA = ((elapsedSec * 4.5) % (viewWidth + 200)) - 100;
+  const driftB = ((elapsedSec * 3.1 + viewWidth * 0.55) % (viewWidth + 180)) - 90;
+  drawVolumetricCloud(driftA, viewHeight * 0.17, 118, 16, 0.24);
+  drawVolumetricCloud(driftB, viewHeight * 0.23, 96, 13, 0.20);
   ctx.restore();
 }
 

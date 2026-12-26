@@ -101,53 +101,65 @@ function drawDynamicRope(
     climber.state === 'rope_catch' ||
     (climber.state === 'falling' && harnessY > ay + 12);
 
-  // Midpoint with catenary sag when slack, or slight elastic twang when catching a fall
+  // Midpoint with catenary sag when slack, or elastic vibration when catching a fall
   const midX = (ax + harnessX) * 0.5;
   const midY = (ay + harnessY) * 0.5;
-  let sagY = isTaut ? 4 : Math.min(54, 14 + dist * 0.14);
+  let sagY = isTaut ? 3.5 : Math.min(58, 14 + dist * 0.145);
   let swayX = isTaut
     ? Math.sin(timeSec * 52) * 3.5
-    : Math.sin(timeSec * 2.4) * 5 + clamp(-climber.vx * 0.03, -14, 14);
+    : Math.sin(timeSec * 2.4) * 5.2 + clamp(-climber.vx * 0.032, -15, 15);
 
   if (climber.state === 'falling' && !isTaut) {
     sagY *= 0.65;
   }
 
+  const ctrlX = midX + swayX;
+  const ctrlY = midY + sagY;
+
   ctx.save();
   ctx.lineCap = 'round';
 
-  // Soft dark rope shadow for legibility against bright snow/sky
-  ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
-  ctx.lineWidth = 4.0;
+  // Cast shadow of dynamic rope projected onto rock face behind it
+  const shadowOff = climber.state === 'airborne' ? 9 : 4.5;
+  ctx.strokeStyle = 'rgba(2, 6, 23, 0.28)';
+  ctx.lineWidth = 3.2;
   ctx.beginPath();
-  ctx.moveTo(ax, ay);
-  ctx.quadraticCurveTo(midX + swayX, midY + sagY + 1.5, harnessX, harnessY);
+  ctx.moveTo(ax + 1.5, ay + 2);
+  ctx.quadraticCurveTo(ctrlX + shadowOff, ctrlY + shadowOff, harnessX + shadowOff * 0.8, harnessY + shadowOff * 0.8);
   ctx.stroke();
 
-  // Main dynamic climbing rope sheath
+  // Crisp dark rope silhouette border for legibility against bright snow/glare
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.58)';
+  ctx.lineWidth = 4.2;
+  ctx.beginPath();
+  ctx.moveTo(ax, ay);
+  ctx.quadraticCurveTo(ctrlX, ctrlY, harnessX, harnessY);
+  ctx.stroke();
+
+  // Main kernmantle dynamic climbing rope sheath
   ctx.strokeStyle = isTaut ? '#FDE047' : style.gearAccent;
-  ctx.lineWidth = 2.4;
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
   ctx.moveTo(ax, ay);
-  ctx.quadraticCurveTo(midX + swayX, midY + sagY, harnessX, harnessY);
+  ctx.quadraticCurveTo(ctrlX, ctrlY, harnessX, harnessY);
   ctx.stroke();
 
-  // Subtle braided pattern dash
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
-  ctx.lineWidth = 1.1;
-  ctx.setLineDash([4, 6]);
+  // Braided bi-pattern sheath flecks
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
+  ctx.lineWidth = 1.15;
+  ctx.setLineDash([3.5, 5.5]);
   ctx.beginPath();
   ctx.moveTo(ax, ay);
-  ctx.quadraticCurveTo(midX + swayX, midY + sagY, harnessX, harnessY);
+  ctx.quadraticCurveTo(ctrlX, ctrlY, harnessX, harnessY);
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Quickdraw/carabiner flash at anchor when taut
+  // Anchor tension ring flash when rope arrests a fall
   if (isTaut) {
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.78)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(ax, ay, 8 + Math.sin(timeSec * 30) * 2, 0, Math.PI * 2);
+    ctx.arc(ax, ay, 8.5 + Math.sin(timeSec * 30) * 2, 0, Math.PI * 2);
     ctx.stroke();
   }
 
@@ -177,7 +189,7 @@ function drawDiegeticStaminaRing(
   }
 
   const pulse = lowStamina ? 1 + Math.sin(timeSec * 16) * 0.08 : 1;
-  const radius = 26 * pulse;
+  const radius = 27 * pulse;
   const startAngle = -Math.PI * 0.5;
   const endAngle = startAngle + Math.PI * 2 * ratio;
 
@@ -194,11 +206,22 @@ function drawDiegeticStaminaRing(
   ctx.globalAlpha = alpha;
 
   // Dark backing track for universal contrast
-  ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
-  ctx.lineWidth = 4.6;
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.48)';
+  ctx.lineWidth = 4.5;
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.stroke();
+
+  // Subtle tick notches at 25/50/75% for precision alpine gauge feel
+  ctx.strokeStyle = 'rgba(248, 250, 252, 0.24)';
+  ctx.lineWidth = 1.0;
+  for (let q = 0; q < 4; q++) {
+    const a = -Math.PI * 0.5 + (q * Math.PI) / 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * (radius - 2.4), cy + Math.sin(a) * (radius - 2.4));
+    ctx.lineTo(cx + Math.cos(a) * (radius + 2.4), cy + Math.sin(a) * (radius + 2.4));
+    ctx.stroke();
+  }
 
   // Stamina fill arc
   if (ratio > 0.01) {
@@ -238,7 +261,7 @@ function drawSweatDrops(
     const dx = side * (8 + phase * 15 + i * 2);
     const dy = -4 - Math.sin(phase * Math.PI) * 9 + phase * phase * 14;
     const alpha = Math.sin(phase * Math.PI) * 0.9;
-    const size = 2.6 * (1 - phase * 0.3);
+    const size = 2.5 * (1 - phase * 0.3);
 
     ctx.globalAlpha = alpha;
     ctx.fillStyle = '#7DD3FC';
@@ -251,6 +274,32 @@ function drawSweatDrops(
   ctx.restore();
 }
 
+function drawColdBreathPuff(
+  ctx: CanvasRenderingContext2D,
+  mouthX: number,
+  mouthY: number,
+  facing: -1 | 1,
+  timeSec: number,
+  intensity: number
+): void {
+  if (intensity <= 0.05) return;
+  const cycle = (timeSec * 0.42) % 1;
+  if (cycle > 0.55) return;
+  const p = cycle / 0.55;
+  const alpha = Math.sin(p * Math.PI) * 0.42 * intensity;
+  const px = mouthX + facing * (3 + p * 11);
+  const py = mouthY - p * 6.5;
+  const rad = 2.0 + p * 4.5;
+
+  ctx.save();
+  ctx.fillStyle = `rgba(224, 242, 254, ${alpha.toFixed(3)})`;
+  ctx.beginPath();
+  ctx.arc(px, py, rad, 0, Math.PI * 2);
+  ctx.arc(px + facing * 2.5, py - 1.5, rad * 0.72, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawScarf(
   ctx: CanvasRenderingContext2D,
   neckX: number,
@@ -260,8 +309,8 @@ function drawScarf(
   accentColor: string,
   timeSec: number
 ): void {
-  // Trailing direction opposes climber velocity + gentle alpine breeze
-  let trailX = -climber.facing * 12 - clamp(climber.vx * 0.045, -18, 18);
+  // Trailing direction opposes climber velocity + alpine breeze
+  let trailX = -climber.facing * 13 - clamp(climber.vx * 0.045, -18, 18);
   let trailY = 7 + clamp(climber.vy * 0.03, -12, 16);
 
   if (aim.active && aim.valid) {
@@ -279,16 +328,24 @@ function drawScarf(
   const p1y = neckY + trailY * 0.45 + wave1 * 0.5;
   const p2x = neckX + trailX * 0.95;
   const p2y = neckY + trailY * 0.85 + wave2;
-  const p3x = neckX + trailX * 1.35;
+  const p3x = neckX + trailX * 1.38;
   const p3y = neckY + trailY * 1.15 + wave1;
 
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
+  // Secondary tail fluttering behind primary scarf ribbon
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+  ctx.lineWidth = 4.6;
+  ctx.beginPath();
+  ctx.moveTo(neckX, neckY + 1);
+  ctx.bezierCurveTo(p1x, p1y + 3, p2x * 0.85, p2y + 4, p3x * 0.82, p3y + 3);
+  ctx.stroke();
+
   // Scarf dark rim for crisp silhouette
-  ctx.strokeStyle = 'rgba(15, 23, 42, 0.42)';
-  ctx.lineWidth = 6.2;
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.48)';
+  ctx.lineWidth = 6.0;
   ctx.beginPath();
   ctx.moveTo(neckX, neckY);
   ctx.bezierCurveTo(p1x, p1y, p2x, p2y, p3x, p3y);
@@ -296,25 +353,77 @@ function drawScarf(
 
   // Main scarf ribbon
   ctx.strokeStyle = accentColor;
-  ctx.lineWidth = 4.2;
+  ctx.lineWidth = 4.0;
   ctx.beginPath();
   ctx.moveTo(neckX, neckY);
   ctx.bezierCurveTo(p1x, p1y, p2x, p2y, p3x, p3y);
   ctx.stroke();
 
+  // Sunlit edge sheen along top cloth fold
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(neckX, neckY - 1);
+  ctx.bezierCurveTo(p1x, p1y - 1, p2x, p2y - 1, p3x, p3y - 1);
+  ctx.stroke();
+
   // Collar wrap around neck
   ctx.fillStyle = accentColor;
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+  ctx.lineWidth = 1.1;
   ctx.beginPath();
-  ctx.roundRect(neckX - 5.5, neckY - 2.5, 11, 4.6, 2.2);
+  ctx.roundRect(neckX - 5.6, neckY - 2.6, 11.2, 4.6, 2.2);
   ctx.fill();
+  ctx.stroke();
 
   ctx.restore();
 }
 
+function drawTaperedSegment(
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  r0: number,
+  r1: number,
+  fillStyle: string,
+  outline = true
+): void {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+
+  ctx.beginPath();
+  ctx.moveTo(x0 + nx * r0, y0 + ny * r0);
+  ctx.lineTo(x1 + nx * r1, y1 + ny * r1);
+  ctx.arc(x1, y1, r1, Math.atan2(ny, nx), Math.atan2(-ny, -nx), false);
+  ctx.lineTo(x0 - nx * r0, y0 - ny * r0);
+  ctx.arc(x0, y0, r0, Math.atan2(-ny, -nx), Math.atan2(ny, nx), false);
+  ctx.closePath();
+
+  ctx.fillStyle = fillStyle;
+  ctx.fill();
+  if (outline) {
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.65)';
+    ctx.lineWidth = 1.15;
+    ctx.stroke();
+  }
+}
+
+export interface ClimberEnvironmentHints {
+  altitudeRatio?: number;
+  fogAlpha?: number;
+  windX?: number;
+}
+
 /**
- * Renders the stylized, expressive articulated climber with 2-segment IK limbs,
- * flowing alpine scarf, dynamic checkpoint rope, combo chalk aura,
- * low-stamina tremble/sweat, and diegetic circular stamina arc.
+ * Renders the realistic articulated alpine climber with cliff-face cast shadow,
+ * 2-segment tapered IK limbs, technical hardshell jacket, climbing harness with
+ * swaying quickdraws, alpine pack & ice axe, sculpted helmet with headlamp,
+ * cold-altitude breath vapor, dynamic kernmantle rope, and diegetic stamina ring.
  */
 export function drawClimber(
   ctx: CanvasRenderingContext2D,
@@ -323,7 +432,8 @@ export function drawClimber(
   holds: Hold[],
   style: ClimberVisualStyle,
   timeSec: number,
-  worldToScreenY: (worldY: number) => number
+  worldToScreenY: (worldY: number) => number,
+  env: ClimberEnvironmentHints = {}
 ): void {
   const baseX = climber.x;
   const baseY = worldToScreenY(climber.y);
@@ -335,7 +445,7 @@ export function drawClimber(
   const trembleX = trembleAmp > 0 ? Math.sin(timeSec * 58) * trembleAmp : 0;
   const trembleY = trembleAmp > 0 ? Math.cos(timeSec * 49) * trembleAmp * 0.65 : 0;
 
-  // Compute squash-and-stretch and coil offset when aiming
+  // Compute athletic squash-and-stretch and coil offset when aiming
   let coilX = 0;
   let coilY = 0;
   let scaleX = 1;
@@ -347,22 +457,20 @@ export function drawClimber(
     const speed = Math.hypot(aim.launchVx, aim.launchVy) || 1;
     const nx = aim.launchVx / speed;
     const nyScreen = -aim.launchVy / speed; // world +vy is screen -y
-    // Pull body gently opposite to launch vector like a coiled spring
     coilX = -nx * (5 + p * 8);
     coilY = -nyScreen * (5 + p * 8);
-    scaleX = 1 + p * 0.14;
-    scaleY = 1 - p * 0.16;
+    scaleX = 1 + p * 0.12;
+    scaleY = 1 - p * 0.14;
     bodyTilt = clamp(nx * 0.26, -0.32, 0.32);
   } else if (climber.state === 'airborne') {
     const speed = Math.hypot(climber.vx, climber.vy);
-    const stretch = clamp(speed / 720, 0, 0.18);
-    scaleX = 1 - stretch * 0.45;
+    const stretch = clamp(speed / 740, 0, 0.16);
+    scaleX = 1 - stretch * 0.42;
     scaleY = 1 + stretch;
     bodyTilt = clamp(climber.vx / 480, -0.45, 0.45);
   } else if (climber.state === 'falling' || climber.state === 'rope_catch') {
     bodyTilt = climber.rotation;
   } else if (climber.state === 'hanging') {
-    // Gentle organic breathing cycle
     const breath = Math.sin(timeSec * 3.1) * 1.1;
     coilY = breath;
     bodyTilt = climber.facing * 0.05;
@@ -370,7 +478,6 @@ export function drawClimber(
     coilY = -Math.abs(Math.sin(timeSec * 5.2)) * 3.5;
   }
 
-  // Body center anchor (torso slightly below hand/hold center when hanging)
   const torsoOffsetY =
     climber.state === 'hanging' || climber.state === 'aiming'
       ? 11
@@ -381,7 +488,7 @@ export function drawClimber(
   const cx = baseX + coilX + trembleX;
   const cy = baseY + torsoOffsetY + coilY + trembleY;
 
-  // 1. Dynamic safety rope (behind climber)
+  // 1. Dynamic safety rope (behind climber, with its own wall shadow)
   if (checkpointHold) {
     drawDynamicRope(ctx, checkpointHold, cx, cy + 8, climber, style, timeSec, worldToScreenY);
   }
@@ -390,10 +497,10 @@ export function drawClimber(
   if (climber.combo >= 2) {
     const comboPower = clamp((climber.combo - 1) / 5, 0.25, 1);
     const pulse = 1 + Math.sin(timeSec * 7.5) * 0.1;
-    const auraR = (24 + comboPower * 12) * pulse;
+    const auraR = (25 + comboPower * 12) * pulse;
     const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, auraR);
-    grad.addColorStop(0, 'rgba(254, 240, 138, 0.38)');
-    grad.addColorStop(0.55, 'rgba(248, 250, 252, 0.22)');
+    grad.addColorStop(0, 'rgba(254, 240, 138, 0.36)');
+    grad.addColorStop(0.55, 'rgba(248, 250, 252, 0.20)');
     grad.addColorStop(1, 'rgba(248, 250, 252, 0)');
     ctx.save();
     ctx.fillStyle = grad;
@@ -409,13 +516,13 @@ export function drawClimber(
       const my = cy + Math.sin(a) * (15 + comboPower * 5);
       ctx.globalAlpha = 0.65;
       ctx.beginPath();
-      ctx.arc(mx, my, 2.1, 0, Math.PI * 2);
+      ctx.arc(mx, my, 2.0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
 
-  // 3. Diegetic circular stamina arc centered smoothly around climber
+  // 3. Diegetic circular stamina gauge centered smoothly around climber
   drawDiegeticStaminaRing(ctx, cx, cy, climber, currentHold, timeSec);
 
   // Determine facing direction cleanly
@@ -430,24 +537,15 @@ export function drawClimber(
         : -1
       : climber.facing;
 
-  // Compute limb targets in world-screen space (relative to cx, cy before rotation for tumbling)
   const isTumbling = climber.state === 'falling' || climber.state === 'rope_catch';
+  const appliedTilt = isTumbling ? bodyTilt : bodyTilt * 0.55;
 
-  ctx.save();
-  ctx.translate(cx, cy);
-  if (isTumbling) {
-    ctx.rotate(bodyTilt);
-  } else {
-    ctx.rotate(bodyTilt * 0.55);
-  }
-  ctx.scale(scaleX, scaleY);
-
-  const shoulderL: Vec2 = { x: -5.5, y: -5.5 };
-  const shoulderR: Vec2 = { x: 5.5, y: -5.5 };
-  const hipL: Vec2 = { x: -4.2, y: 7.5 };
-  const hipR: Vec2 = { x: 4.2, y: 7.5 };
+  const shoulderL: Vec2 = { x: -5.6, y: -5.6 };
+  const shoulderR: Vec2 = { x: 5.6, y: -5.6 };
+  const hipL: Vec2 = { x: -4.1, y: 7.4 };
+  const hipR: Vec2 = { x: 4.1, y: 7.4 };
   const neck: Vec2 = { x: 0, y: -9.5 };
-  const headCenter: Vec2 = { x: facing * 1.0, y: -15.5 };
+  const headCenter: Vec2 = { x: facing * 1.0, y: -15.6 };
 
   // Compute hand & foot local targets
   let handTargetL: Vec2;
@@ -485,7 +583,6 @@ export function drawClimber(
       ry = clamp(worldToScreenY(reachHold.y) - cy, -22, 10);
     }
 
-    // Lead hand reaches toward next hold; trailing hand balances
     if (facing >= 0) {
       handTargetR = { x: rx, y: ry };
       handTargetL = { x: -11, y: -10 + clamp(-climber.vy * 0.015, -6, 6) };
@@ -494,19 +591,16 @@ export function drawClimber(
       handTargetR = { x: 11, y: -10 + clamp(-climber.vy * 0.015, -6, 6) };
     }
 
-    // Dynamic tucked athletic leap legs
     const tuck = clamp(climber.vy / 480, -0.5, 1);
     footTargetL = { x: -7 - facing * 4, y: 18 - tuck * 4 };
     footTargetR = { x: 7 - facing * 2, y: 15 - tuck * 6 };
   } else if (climber.state === 'summit') {
-    // Triumphant victory V-arms!
     const cheer = Math.sin(timeSec * 7.5) * 2.2;
     handTargetL = { x: -14, y: -21 + cheer };
     handTargetR = { x: 14, y: -21 - cheer };
     footTargetL = { x: -7.5, y: 21 };
     footTargetR = { x: 7.5, y: 21 };
   } else {
-    // Falling / rope catch flailing
     const flail = Math.sin(timeSec * 22);
     handTargetL = { x: -14 + flail * 4, y: -14 - flail * 5 };
     handTargetR = { x: 14 - flail * 4, y: -14 + flail * 5 };
@@ -515,139 +609,261 @@ export function drawClimber(
   }
 
   // Solve 2-bone IK for legs & arms
-  const legL = solveTwoBoneIK(hipL.x, hipL.y, footTargetL.x, footTargetL.y, 9.5, 9.5, -1);
-  const legR = solveTwoBoneIK(hipR.x, hipR.y, footTargetR.x, footTargetR.y, 9.5, 9.5, 1);
+  const legL = solveTwoBoneIK(hipL.x, hipL.y, footTargetL.x, footTargetL.y, 9.6, 9.6, -1);
+  const legR = solveTwoBoneIK(hipR.x, hipR.y, footTargetR.x, footTargetR.y, 9.6, 9.6, 1);
   const armL = solveTwoBoneIK(shoulderL.x, shoulderL.y, handTargetL.x, handTargetL.y, 9.2, 9.2, -1);
   const armR = solveTwoBoneIK(shoulderR.x, shoulderR.y, handTargetR.x, handTargetR.y, 9.2, 9.2, 1);
 
-  // 4. Backpack & chalk bag (behind torso)
+  // 3.5. Realistic dynamic cast shadow on the cliff wall behind the climber
+  // Distance from cliff grows when leaping airborne, creating authentic 3D parallax relief!
+  const wallGap =
+    climber.state === 'airborne'
+      ? 11 + clamp(Math.sin(clamp(climber.airTime * 3.2, 0, Math.PI)) * 7, 0, 7)
+      : climber.state === 'falling'
+      ? 15
+      : climber.state === 'aiming'
+      ? 5.5 + aim.power * 2.5
+      : 4.5;
+  const shadowAlpha = climber.state === 'airborne' || climber.state === 'falling' ? 0.24 : 0.36;
+
   ctx.save();
-  ctx.fillStyle = '#0F172A';
+  ctx.translate(cx + wallGap * 0.72, cy + wallGap * 0.85);
+  ctx.rotate(appliedTilt);
+  ctx.scale(scaleX * 1.03, scaleY * 1.03);
+  ctx.fillStyle = `rgba(2, 6, 23, ${shadowAlpha.toFixed(2)})`;
+  ctx.strokeStyle = `rgba(2, 6, 23, ${shadowAlpha.toFixed(2)})`;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  // Shadow torso & head
   ctx.beginPath();
-  ctx.roundRect(-facing * 3.5 - 5.2, -6.5, 10.4, 13.5, 3.8);
+  ctx.roundRect(-7.5, -9, 15, 18.5, 5.5);
+  ctx.arc(headCenter.x, headCenter.y, 7.0, 0, Math.PI * 2);
+  ctx.fill();
+  // Shadow limbs
+  ctx.lineWidth = 4.6;
+  ctx.beginPath();
+  ctx.moveTo(shoulderL.x, shoulderL.y);
+  ctx.lineTo(armL.mx, armL.my);
+  ctx.lineTo(armL.ex, armL.ey);
+  ctx.moveTo(shoulderR.x, shoulderR.y);
+  ctx.lineTo(armR.mx, armR.my);
+  ctx.lineTo(armR.ex, armR.ey);
+  ctx.moveTo(hipL.x, hipL.y);
+  ctx.lineTo(legL.mx, legL.my);
+  ctx.lineTo(legL.ex, legL.ey);
+  ctx.moveTo(hipR.x, hipR.y);
+  ctx.lineTo(legR.mx, legR.my);
+  ctx.lineTo(legR.ex, legR.ey);
+  ctx.stroke();
+  ctx.restore();
+
+  // Main climber body transform
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(appliedTilt);
+  ctx.scale(scaleX, scaleY);
+
+  // 4. Technical Alpine Daypack, stowed ice axe handle & waist chalk bag (behind torso)
+  ctx.save();
+  const packX = -facing * 3.8;
+  // Stowed compact alpine ice axe angled behind pack
+  ctx.strokeStyle = '#94A3B8';
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(packX - facing * 1.5, 4.5);
+  ctx.lineTo(packX - facing * 4.5, -11.5);
+  ctx.stroke();
+  // Ice axe pick head
+  ctx.strokeStyle = '#E2E8F0';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(packX - facing * 6.8, -10.8);
+  ctx.lineTo(packX - facing * 2.2, -12.0);
+  ctx.stroke();
+
+  // Pack outer silhouette + sculpted ripstop shell
+  ctx.fillStyle = '#0B1324';
+  ctx.beginPath();
+  ctx.roundRect(packX - 5.4, -7.2, 10.8, 14.4, 3.8);
   ctx.fill();
   ctx.fillStyle = style.outfitSecondary;
   ctx.beginPath();
-  ctx.roundRect(-facing * 3.5 - 4.2, -5.5, 8.4, 11.5, 3);
+  ctx.roundRect(packX - 4.4, -6.2, 8.8, 12.4, 3.0);
   ctx.fill();
-  // Pack gear stripe
-  ctx.fillStyle = style.gearAccent;
-  ctx.fillRect(-facing * 3.5 - 3.4, -1.2, 6.8, 2.0);
-
-  // Hanging chalk bag at waist
-  const bagSway = Math.sin(timeSec * 5.2) * 1.4 - clamp(climber.vx * 0.01, -3, 3);
-  ctx.fillStyle = '#334155';
+  // Pack top lid pocket + compression strap
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
   ctx.beginPath();
-  ctx.roundRect(-facing * 4.5 + bagSway - 2.6, 5.2, 5.2, 5.8, 2.2);
+  ctx.roundRect(packX - 4.1, -6.0, 8.2, 3.8, 2);
   ctx.fill();
+  ctx.fillStyle = style.gearAccent;
+  ctx.fillRect(packX - 3.6, -1.0, 7.2, 1.8);
+
+  // Hanging chalk bag at waist with drawstring rim
+  const bagSway = Math.sin(timeSec * 5.2) * 1.4 - clamp(climber.vx * 0.01, -3, 3);
+  const bagX = -facing * 4.8 + bagSway;
+  ctx.fillStyle = '#1E293B';
+  ctx.strokeStyle = '#0B1324';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.roundRect(bagX - 2.8, 5.2, 5.6, 6.2, 2.2);
+  ctx.fill();
+  ctx.stroke();
   ctx.fillStyle = style.chalkColor;
   ctx.beginPath();
-  ctx.arc(-facing * 4.5 + bagSway, 5.8, 2.1, 0, Math.PI);
+  ctx.ellipse(bagX, 5.6, 2.2, 1.0, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  // 5. Flowing alpine scarf (trails gracefully behind shoulders)
+  // 5. Flowing alpine scarf
   drawScarf(ctx, neck.x, neck.y, climber, aim, style.outfitAccent, timeSec);
 
-  // 6. Legs (climbing trousers + rubber-toed alpine shoes)
+  // 6. Tapered Anatomical Legs (technical climbing trousers, knee reinforcement, climbing shoes)
   const drawLeg = (
     hip: Vec2,
     ik: { mx: number; my: number; ex: number; ey: number }
   ) => {
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    // Dark outline
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
-    ctx.lineWidth = 6.2;
+    // Upper thigh & lower calf tapered segments
+    drawTaperedSegment(ctx, hip.x, hip.y, ik.mx, ik.my, 3.1, 2.4, style.outfitSecondary, true);
+    drawTaperedSegment(ctx, ik.mx, ik.my, ik.ex, ik.ey, 2.35, 1.75, style.outfitSecondary, true);
+
+    // Articulated knee reinforcement patch
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
     ctx.beginPath();
-    ctx.moveTo(hip.x, hip.y);
-    ctx.lineTo(ik.mx, ik.my);
-    ctx.lineTo(ik.ex, ik.ey);
+    ctx.arc(ik.mx, ik.my, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Harness leg loop strap around upper thigh
+    const lx = lerp(hip.x, ik.mx, 0.32);
+    const ly = lerp(hip.y, ik.my, 0.32);
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    ctx.moveTo(lx - 2.6, ly - 0.6);
+    ctx.lineTo(lx + 2.6, ly + 0.6);
     ctx.stroke();
 
-    // Pant fabric
-    ctx.strokeStyle = style.outfitSecondary;
-    ctx.lineWidth = 4.2;
+    // Asymmetric technical climbing shoe (dark rubber sole, colored upper, sticky toe rand)
+    ctx.fillStyle = '#0B1324';
     ctx.beginPath();
-    ctx.moveTo(hip.x, hip.y);
-    ctx.lineTo(ik.mx, ik.my);
-    ctx.lineTo(ik.ex, ik.ey);
-    ctx.stroke();
-
-    // Climbing shoe with bright rubber rand
-    ctx.fillStyle = '#0F172A';
+    ctx.ellipse(ik.ex + facing * 1.4, ik.ey + 1.0, 4.1, 2.5, facing * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = style.outfitPrimary;
     ctx.beginPath();
-    ctx.ellipse(ik.ex + facing * 1.2, ik.ey + 1.0, 3.8, 2.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(ik.ex + facing * 0.8, ik.ey + 0.3, 2.6, 1.4, facing * 0.08, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = style.gearAccent;
     ctx.beginPath();
-    ctx.arc(ik.ex + facing * 3.0, ik.ey + 1.0, 1.5, 0, Math.PI * 2);
+    ctx.arc(ik.ex + facing * 3.4, ik.ey + 1.1, 1.45, 0, Math.PI * 2);
     ctx.fill();
   };
 
   drawLeg(hipL, legL);
   drawLeg(hipR, legR);
 
-  // 7. Torso jacket & climbing harness
+  // 7. Sculpted Technical Hardshell Jacket & Climbing Harness with swaying quickdraws
   ctx.save();
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+  ctx.fillStyle = 'rgba(11, 19, 36, 0.72)';
   ctx.beginPath();
-  ctx.roundRect(-7.6, -9.2, 15.2, 18.6, 5.4);
+  ctx.roundRect(-7.6, -9.2, 15.2, 18.8, 5.2);
   ctx.fill();
 
   ctx.fillStyle = style.outfitPrimary;
   ctx.beginPath();
-  ctx.roundRect(-6.4, -8.2, 12.8, 16.6, 4.6);
+  ctx.roundRect(-6.5, -8.3, 13.0, 16.8, 4.4);
   ctx.fill();
 
-  // Jacket subtle sunlit side panel for Monument Valley crispness
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+  // Directional sunlit jacket panel & shadowed flank
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
   ctx.beginPath();
-  ctx.roundRect(facing >= 0 ? 0.4 : -5.6, -7.4, 5.2, 14.8, 3);
+  ctx.roundRect(-5.8, -7.6, 5.4, 15.2, 2.6);
   ctx.fill();
 
-  // Climbing harness belt & gear loops
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+  ctx.beginPath();
+  ctx.roundRect(1.6, -7.4, 4.4, 15.0, 2.4);
+  ctx.fill();
+
+  // Shoulder reinforcement yoke & central waterproof jacket zipper seam
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+  ctx.beginPath();
+  ctx.roundRect(-6.3, -8.1, 12.6, 3.6, 2.2);
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.46)';
+  ctx.lineWidth = 1.05;
+  ctx.beginPath();
+  ctx.moveTo(facing * 1.2, -7.5);
+  ctx.lineTo(facing * 1.2, 7.6);
+  ctx.stroke();
+
+  // Chest alpine zip pocket accent
+  ctx.strokeStyle = style.outfitAccent;
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(-facing * 3.6, -2.5);
+  ctx.lineTo(-facing * 1.1, -2.5);
+  ctx.stroke();
+
+  // Backpack sternum shoulder straps over jacket
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.62)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(-4.4, -7.8);
+  ctx.lineTo(-4.0, 4.5);
+  ctx.moveTo(4.4, -7.8);
+  ctx.lineTo(4.0, 4.5);
+  ctx.stroke();
+
+  // Climbing harness waist belt, belay loop & swaying miniature metallic quickdraws
   ctx.fillStyle = '#0F172A';
-  ctx.fillRect(-6.6, 5.2, 13.2, 3.0);
+  ctx.fillRect(-6.7, 5.0, 13.4, 3.2);
   ctx.fillStyle = style.gearAccent;
-  ctx.fillRect(-2.0, 5.4, 4.0, 2.4);
+  ctx.beginPath();
+  ctx.roundRect(-1.8, 4.7, 3.6, 4.2, 1.4);
+  ctx.fill();
+
+  // Two miniature swaying metallic gear carabiners on harness side loops
+  const gearSway = Math.sin(timeSec * 6.4) * 0.9 - clamp(climber.vx * 0.004, -1.8, 1.8);
+  for (const side of [-1, 1]) {
+    ctx.strokeStyle = side === -1 ? '#E2E8F0' : style.gearAccent;
+    ctx.lineWidth = 1.15;
+    ctx.beginPath();
+    ctx.ellipse(side * 5.2 + gearSway, 8.8, 1.4, 2.2, gearSway * 0.15, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.restore();
 
-  // 8. Arms (jacket sleeves + chalk-dusted hands)
+  // 8. Tapered Anatomical Arms (hardshell sleeves, cuffs & chalked gripping hands)
   const drawArm = (
     shoulder: Vec2,
     ik: { mx: number; my: number; ex: number; ey: number }
   ) => {
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+    drawTaperedSegment(ctx, shoulder.x, shoulder.y, ik.mx, ik.my, 2.55, 2.05, style.outfitPrimary, true);
+    drawTaperedSegment(ctx, ik.mx, ik.my, ik.ex, ik.ey, 2.0, 1.45, style.outfitPrimary, true);
 
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
-    ctx.lineWidth = 5.4;
+    // Dark elastic cuff near wrist
+    const cuffX = lerp(ik.mx, ik.ex, 0.84);
+    const cuffY = lerp(ik.my, ik.ey, 0.84);
+    ctx.fillStyle = '#0F172A';
     ctx.beginPath();
-    ctx.moveTo(shoulder.x, shoulder.y);
-    ctx.lineTo(ik.mx, ik.my);
-    ctx.lineTo(ik.ex, ik.ey);
-    ctx.stroke();
-
-    ctx.strokeStyle = style.outfitPrimary;
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.moveTo(shoulder.x, shoulder.y);
-    ctx.lineTo(ik.mx, ik.my);
-    ctx.lineTo(ik.ex, ik.ey);
-    ctx.stroke();
-
-    // Chalked hand grip
-    ctx.fillStyle = '#FDBA74';
-    ctx.beginPath();
-    ctx.arc(ik.ex, ik.ey, 2.7, 0, Math.PI * 2);
+    ctx.arc(cuffX, cuffY, 1.7, 0, Math.PI * 2);
     ctx.fill();
 
-    // Chalk dust fingertip coating
-    ctx.fillStyle = style.chalkColor;
-    ctx.globalAlpha = 0.85;
+    // Sculpted chalked hand & gripping fingers
+    ctx.fillStyle = '#FDBA74';
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+    ctx.lineWidth = 0.85;
     ctx.beginPath();
-    ctx.arc(ik.ex, ik.ey - 0.6, 1.9, 0, Math.PI * 2);
+    ctx.arc(ik.ex, ik.ey, 2.55, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Magnesium chalk fingertip coating
+    ctx.fillStyle = style.chalkColor;
+    ctx.globalAlpha = 0.88;
+    ctx.beginPath();
+    ctx.arc(ik.ex, ik.ey - 0.65, 1.75, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
   };
@@ -655,46 +871,126 @@ export function drawClimber(
   drawArm(shoulderL, armL);
   drawArm(shoulderR, armR);
 
-  // 9. Head + Stylized Alpine Helmet
+  // 9. Detailed Head, Hair/Profile & Sculpted Ventilated Alpine Climbing Helmet + Headlamp
   ctx.save();
-  // Head outline
-  ctx.fillStyle = '#0F172A';
+  // Subtle headlamp light beam cone in fog or high-altitude shadow
+  const lampPower = clamp((env.fogAlpha ?? 0) * 1.1 + Math.max(0, (env.altitudeRatio ?? 0) - 0.65) * 0.75, 0, 0.9);
+  if (lampPower > 0.08 && climber.state !== 'falling') {
+    const lx = headCenter.x + facing * 5.2;
+    const ly = headCenter.y - 2.3;
+    const beamLen = 58 + lampPower * 36;
+    const beamGrad = ctx.createRadialGradient(lx, ly, 2, lx + facing * beamLen * 0.45, ly - 18, beamLen);
+    beamGrad.addColorStop(0, `rgba(224, 242, 254, ${(0.24 * lampPower).toFixed(3)})`);
+    beamGrad.addColorStop(0.5, `rgba(186, 230, 253, ${(0.09 * lampPower).toFixed(3)})`);
+    beamGrad.addColorStop(1, 'rgba(186, 230, 253, 0)');
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(lx, ly);
+    ctx.lineTo(lx + facing * beamLen, ly - beamLen * 0.58);
+    ctx.lineTo(lx + facing * beamLen * 0.72, ly + beamLen * 0.14);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Head silhouette outline
+  ctx.fillStyle = '#0B1324';
   ctx.beginPath();
   ctx.arc(headCenter.x, headCenter.y, 7.2, 0, Math.PI * 2);
   ctx.fill();
 
-  // Warm stylized face
-  ctx.fillStyle = '#FED7AA';
+  // Warm shaded skin tone
+  const faceGrad = ctx.createRadialGradient(
+    headCenter.x - 1.5,
+    headCenter.y - 1,
+    1,
+    headCenter.x,
+    headCenter.y + 0.5,
+    6.2
+  );
+  faceGrad.addColorStop(0, '#FFEDD5');
+  faceGrad.addColorStop(0.68, '#FED7AA');
+  faceGrad.addColorStop(1, '#EA9A62');
+  ctx.fillStyle = faceGrad;
   ctx.beginPath();
   ctx.arc(headCenter.x, headCenter.y + 0.5, 5.8, 0, Math.PI * 2);
   ctx.fill();
 
-  // Expressive determined eyes gazing in facing/launch direction
-  const eyeX = headCenter.x + facing * 2.4;
+  // Subtle hair tuft at back nape beneath helmet
+  ctx.fillStyle = '#291D14';
+  ctx.beginPath();
+  ctx.arc(headCenter.x - facing * 4.2, headCenter.y + 1.2, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Helmet Y-chinstrap across cheek
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.58)';
+  ctx.lineWidth = 0.95;
+  ctx.beginPath();
+  ctx.moveTo(headCenter.x - facing * 1.4, headCenter.y - 1.2);
+  ctx.lineTo(headCenter.x + facing * 0.5, headCenter.y + 5.2);
+  ctx.stroke();
+
+  // Expressive determined eye + brow gazing in facing/launch direction
+  const eyeX = headCenter.x + facing * 2.5;
   const eyeY = headCenter.y + 0.4;
   ctx.fillStyle = '#0F172A';
   ctx.beginPath();
   ctx.arc(eyeX, eyeY, 1.15, 0, Math.PI * 2);
   ctx.fill();
-
-  // Climbing helmet dome
-  ctx.fillStyle = '#F8FAFC';
+  ctx.strokeStyle = '#3F2A1D';
+  ctx.lineWidth = 0.85;
   ctx.beginPath();
-  ctx.arc(headCenter.x, headCenter.y - 1.2, 6.4, Math.PI * 1.04, Math.PI * 2.02);
+  ctx.moveTo(eyeX - 1.2, eyeY - 1.6);
+  ctx.lineTo(eyeX + 1.4, eyeY - 1.3);
+  ctx.stroke();
+
+  // Sculpted climbing helmet shell with 3D specular dome
+  const helmetGrad = ctx.createRadialGradient(
+    headCenter.x - 2.2,
+    headCenter.y - 5.2,
+    1,
+    headCenter.x,
+    headCenter.y - 1.2,
+    7.2
+  );
+  helmetGrad.addColorStop(0, '#FFFFFF');
+  helmetGrad.addColorStop(0.65, '#E2E8F0');
+  helmetGrad.addColorStop(1, '#94A3B8');
+  ctx.fillStyle = helmetGrad;
+  ctx.beginPath();
+  ctx.arc(headCenter.x, headCenter.y - 1.2, 6.5, Math.PI * 1.03, Math.PI * 2.02);
   ctx.closePath();
   ctx.fill();
+  ctx.strokeStyle = '#0B1324';
+  ctx.lineWidth = 1.05;
+  ctx.stroke();
 
-  // Helmet color stripe + headlamp bezel
+  // Helmet side ventilation slots
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+  ctx.fillRect(headCenter.x - 3.2, headCenter.y - 5.1, 2.2, 1.1);
+  ctx.fillRect(headCenter.x + 0.6, headCenter.y - 5.1, 2.2, 1.1);
+
+  // Helmet headlamp elastic band + LED housing
   ctx.fillStyle = style.gearAccent;
   ctx.beginPath();
-  ctx.roundRect(headCenter.x - 6.0, headCenter.y - 3.1, 12.0, 2.1, 1);
+  ctx.roundRect(headCenter.x - 6.1, headCenter.y - 3.2, 12.2, 2.0, 1);
   ctx.fill();
 
-  ctx.fillStyle = '#38BDF8';
+  ctx.fillStyle = '#1E293B';
   ctx.beginPath();
-  ctx.arc(headCenter.x + facing * 4.5, headCenter.y - 2.3, 1.4, 0, Math.PI * 2);
+  ctx.roundRect(headCenter.x + facing * 3.1, headCenter.y - 3.7, facing * 2.8, 2.8, 0.9);
+  ctx.fill();
+
+  ctx.fillStyle = '#E0F2FE';
+  ctx.beginPath();
+  ctx.arc(headCenter.x + facing * 4.8, headCenter.y - 2.3, 1.35, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+
+  // 9.5. Cold high-altitude breath vapor puff
+  const breathStrength = clamp(((env.altitudeRatio ?? 0) - 0.38) * 1.6, 0, 1);
+  if (breathStrength > 0.05 && climber.state !== 'falling') {
+    drawColdBreathPuff(ctx, headCenter.x + facing * 4.5, headCenter.y + 2.4, facing, timeSec, breathStrength);
+  }
 
   // 10. Low-stamina animated sweat droplets around brow
   if (isLowStamina) {

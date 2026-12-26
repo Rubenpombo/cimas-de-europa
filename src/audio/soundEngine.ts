@@ -632,14 +632,27 @@ export class SoundEngine {
   private playJump(ctx: AudioContext, out: AudioNode, now: number, intensity: number): void {
     const scale = clamp(intensity, 0.5, 1.6);
 
-    // Upward filtered air whoosh
+    // Climbing shoe rubber push-off grit against rock face
+    this.spawnNoise(ctx, out, {
+      usePink: false,
+      filterType: 'bandpass',
+      startFreq: 1850,
+      endFreq: 950,
+      q: 2.2,
+      startTime: now,
+      duration: 0.042,
+      attack: 0.002,
+      peakGain: 0.085 * Math.min(1.2, scale),
+    });
+
+    // Upward filtered air whoosh & jacket rustle
     this.spawnNoise(ctx, out, {
       usePink: true,
       filterType: 'bandpass',
       startFreq: 260,
       endFreq: 1380 * Math.min(1.2, 0.85 + scale * 0.2),
       q: 1.8,
-      startTime: now,
+      startTime: now + 0.008,
       duration: 0.16,
       attack: 0.015,
       peakGain: 0.17 * Math.min(1.15, 0.75 + scale * 0.25),
@@ -655,6 +668,19 @@ export class SoundEngine {
       attack: 0.006,
       peakGain: 0.12,
     });
+
+    // Faint authentic harness quickdraw clink on strong dynamic leaps
+    if (scale >= 0.85) {
+      this.spawnTone(ctx, out, {
+        type: 'sine',
+        startFreq: 3420,
+        endFreq: 3360,
+        startTime: now + 0.025,
+        duration: 0.055,
+        attack: 0.002,
+        peakGain: 0.024,
+      });
+    }
   }
 
   private playGrabPerfect(ctx: AudioContext, out: AudioNode, now: number, intensity: number): void {

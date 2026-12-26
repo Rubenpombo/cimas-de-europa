@@ -294,69 +294,122 @@ export function renderClimberLoadoutStageSvg(
     <svg class="loadout-stage-svg" viewBox="0 0 220 124" role="img" aria-hidden="true">
       <defs>
         <linearGradient id="stage-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#14233b"/>
-          <stop offset="100%" stop-color="#223654"/>
+          <stop offset="0%" stop-color="#0d192d"/>
+          <stop offset="55%" stop-color="#1a2f4d"/>
+          <stop offset="100%" stop-color="#2c4466"/>
+        </linearGradient>
+        <radialGradient id="stage-glow" cx="78%" cy="22%" r="48%">
+          <stop offset="0%" stop-color="#fde68a" stop-opacity="0.28"/>
+          <stop offset="100%" stop-color="#fde68a" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="crag-grad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#4e6280"/>
+          <stop offset="55%" stop-color="#2c3a4f"/>
+          <stop offset="100%" stop-color="#151f2e"/>
         </linearGradient>
       </defs>
       <rect width="220" height="124" rx="12" fill="url(#stage-sky)"/>
+      <rect width="220" height="124" rx="12" fill="url(#stage-glow)"/>
 
-      <!-- Distant alpine peaks -->
-      <path d="M0 102 L38 56 L70 84 L112 42 L156 80 L190 52 L220 92 L220 124 L0 124 Z" fill="#18273e"/>
-      <path d="M112 42 L126 60 L114 57 L102 62 Z" fill="#dce7f5" opacity="0.35"/>
+      <!-- High-altitude alpine stars & wispy cirrus -->
+      <g fill="#f8fafc" opacity="0.45">
+        <circle cx="28" cy="18" r="0.9"/>
+        <circle cx="64" cy="12" r="0.7"/>
+        <circle cx="144" cy="15" r="0.8"/>
+        <circle cx="192" cy="24" r="1.0"/>
+      </g>
 
-      <!-- Summit rocky crag -->
-      <path d="M14 124 L48 96 L108 92 L166 98 L206 124 Z" fill="#2c3a4f" stroke="#0f172a" stroke-width="1.6"/>
-      <path d="M48 96 L108 92 L126 104 L68 106 Z" fill="#3e506b" opacity="0.65"/>
+      <!-- Far misty alpine massif -->
+      <path d="M0 104 L26 68 L52 84 L88 46 L124 78 L158 50 L194 76 L220 62 L220 124 L0 124 Z" fill="#132136"/>
+      <!-- Mid sculpted snow-dusted peaks -->
+      <path d="M0 106 L38 56 L70 84 L112 38 L156 80 L190 50 L220 92 L220 124 L0 124 Z" fill="#1b2c44"/>
+      <path d="M112 38 L128 60 L114 57 L102 64 L96 56 Z" fill="#e2ecf7" opacity="0.48"/>
+      <path d="M38 56 L47 72 L36 69 L28 74 Z" fill="#e2ecf7" opacity="0.30"/>
+      <path d="M190 50 L198 66 L186 64 Z" fill="#e2ecf7" opacity="0.34"/>
 
-      <!-- Equipped / previewed summit flag planted on the right -->
-      <line x1="158" y1="98" x2="158" y2="34" stroke="#e2e8f0" stroke-width="3" stroke-linecap="round"/>
-      <circle cx="158" cy="33" r="2.6" fill="#f4be3c" stroke="#0f172a" stroke-width="1"/>
-      <path d="M159 35 Q176 31 190 36 Q199 39 205 35 L205 43 Q199 47 190 44 Q176 39 159 43 Z" fill="${fp}"/>
-      <path d="M159 43 Q176 39 190 44 Q199 47 205 43 L205 51 Q199 55 190 52 Q176 47 159 51 Z" fill="${fs}"/>
-      <path d="M159 51 Q176 47 190 52 Q199 55 205 51 L205 59 Q199 63 190 60 Q176 55 159 59 Z" fill="${fa}"/>
-      <path d="M159 35 Q176 31 190 36 Q199 39 205 35 L205 59 Q199 63 190 60 Q176 55 159 59 Z" fill="none" stroke="#0f172a" stroke-width="1.2"/>
+      <!-- Drifting valley cloud sea -->
+      <g fill="#cbd5e1" opacity="0.16">
+        <ellipse cx="44" cy="96" rx="48" ry="10"/>
+        <ellipse cx="146" cy="100" rx="58" ry="11"/>
+        <ellipse cx="204" cy="95" rx="34" ry="9"/>
+      </g>
 
-      <!-- Chalk puff cloud rising beside climber's raised hand & chalk bag -->
-      <circle cx="62" cy="48" r="9" fill="${cp}" opacity="0.34"/>
-      <circle cx="52" cy="40" r="6.5" fill="${ca}" opacity="0.32"/>
-      <circle cx="71" cy="38" r="5" fill="${cp}" opacity="0.45"/>
-      <circle cx="58" cy="31" r="2.2" fill="${cp}" opacity="0.85"/>
+      <!-- Summit sculpted rocky crag with sunlit & shadowed facets -->
+      <path d="M12 124 L46 95 L74 91 L108 90 L144 94 L170 97 L208 124 Z" fill="url(#crag-grad)" stroke="#0b1324" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M46 95 L74 91 L108 90 L118 106 L64 108 L26 124 Z" fill="#64748b" opacity="0.36"/>
+      <path d="M108 90 L144 94 L170 97 L208 124 L118 124 Z" fill="#0b1324" opacity="0.32"/>
+      <!-- Subtle snow patch on crag -->
+      <path d="M52 94 Q78 89 102 92 L92 98 L58 98 Z" fill="#f8fafc" opacity="0.45"/>
 
-      <!-- Full climber silhouette wearing the previewed outfit, chalk bag & gear -->
-      <!-- Flowing scarf -->
-      <path d="M110 47 Q127 44 137 51 Q130 57 113 53 Z" fill="${oa}" stroke="#0f172a" stroke-width="1.3"/>
+      <!-- Equipped / previewed summit flag planted in stone cairn on the right -->
+      <ellipse cx="158" cy="98" rx="8" ry="3.2" fill="#1e293b" stroke="#0f172a" stroke-width="1"/>
+      <line x1="158" y1="97" x2="158" y2="33" stroke="#0f172a" stroke-width="4.2" stroke-linecap="round"/>
+      <line x1="158" y1="97" x2="158" y2="33" stroke="#e2e8f0" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="158" cy="32" r="2.6" fill="#f4be3c" stroke="#0f172a" stroke-width="1"/>
+      <path d="M159 34 Q176 30 190 35 Q199 38 205 34 L205 42 Q199 46 190 43 Q176 38 159 42 Z" fill="${fp}"/>
+      <path d="M159 42 Q176 38 190 43 Q199 46 205 42 L205 50 Q199 54 190 51 Q176 46 159 50 Z" fill="${fs}"/>
+      <path d="M159 50 Q176 46 190 51 Q199 54 205 50 L205 58 Q199 62 190 59 Q176 54 159 58 Z" fill="${fa}"/>
+      <path d="M159 34 Q176 30 190 35 Q199 38 205 34 L205 58 Q199 62 190 59 Q176 54 159 58 Z" fill="none" stroke="#0f172a" stroke-width="1.2"/>
 
-      <!-- Legs & climbing boots -->
-      <path d="M97 73 L90 95 M109 73 L117 95" stroke="${os}" stroke-width="6.5" stroke-linecap="round"/>
-      <ellipse cx="89" cy="96" rx="5.5" ry="3.2" fill="#0f172a"/>
-      <ellipse cx="118" cy="96" rx="5.5" ry="3.2" fill="#0f172a"/>
+      <!-- Soft chalk puff cloud rising beside climber's raised hand -->
+      <circle cx="62" cy="48" r="10" fill="${cp}" opacity="0.28"/>
+      <circle cx="52" cy="40" r="7" fill="${ca}" opacity="0.26"/>
+      <circle cx="71" cy="38" r="5.5" fill="${cp}" opacity="0.38"/>
+      <circle cx="58" cy="30" r="2.2" fill="${cp}" opacity="0.82"/>
 
-      <!-- Chalk bag clipped to back/hip -->
+      <!-- Cast shadow of climber onto rock crag -->
+      <ellipse cx="104" cy="97" rx="22" ry="4.2" fill="#020617" opacity="0.45"/>
+
+      <!-- Stowed alpine ice axe & daypack behind shoulders -->
+      <line x1="88" y1="66" x2="82" y2="38" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M77 39 L87 37" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round"/>
+      <rect x="86" y="48" width="14" height="22" rx="4.5" fill="${os}" stroke="#0f172a" stroke-width="1.4"/>
+
+      <!-- Flowing alpine scarf -->
+      <path d="M110 47 Q127 44 138 51 Q130 57 113 53 Z" fill="${oa}" stroke="#0f172a" stroke-width="1.3"/>
+
+      <!-- Legs, knee reinforcements & climbing boots -->
+      <path d="M97 73 L90 95 M109 73 L117 95" stroke="#0b1324" stroke-width="8.2" stroke-linecap="round"/>
+      <path d="M97 73 L90 95 M109 73 L117 95" stroke="${os}" stroke-width="6.0" stroke-linecap="round"/>
+      <ellipse cx="89" cy="96" rx="6.0" ry="3.2" fill="#0f172a"/>
+      <circle cx="84.5" cy="96" r="1.5" fill="${ga}"/>
+      <ellipse cx="118" cy="96" rx="6.0" ry="3.2" fill="#0f172a"/>
+      <circle cx="122.5" cy="96" r="1.5" fill="${ga}"/>
+
+      <!-- Chalk bag clipped to waist -->
       <rect x="81" y="64" width="10" height="12" rx="3.5" fill="${cs}" stroke="#0f172a" stroke-width="1.3"/>
       <ellipse cx="86" cy="64" rx="4.5" ry="1.8" fill="${cp}"/>
 
       <!-- Arms (left raised chalking up, right holding gear) -->
-      <path d="M93 52 L79 44 L70 36" fill="none" stroke="${op}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M93 52 L79 44 L70 36" fill="none" stroke="#0b1324" stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M93 52 L79 44 L70 36" fill="none" stroke="${op}" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
       <circle cx="69" cy="35" r="3.4" fill="${cp}" stroke="#0f172a" stroke-width="1.1"/>
-      <path d="M113 52 L126 60 L132 52" fill="none" stroke="${op}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M113 52 L126 60 L132 52" fill="none" stroke="#0b1324" stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M113 52 L126 60 L132 52" fill="none" stroke="${op}" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
       <circle cx="133" cy="51" r="3.2" fill="#f3d4b8" stroke="#0f172a" stroke-width="1.1"/>
 
-      <!-- Gear piece in right hand / harness -->
+      <!-- Gear piece in right hand -->
       <rect x="130" y="45" width="9" height="14" rx="4.5" fill="none" stroke="${gp}" stroke-width="2.6"/>
       <line x1="138" y1="48" x2="138" y2="55" stroke="${ga}" stroke-width="2"/>
 
-      <!-- Torso jacket -->
+      <!-- Technical hardshell jacket with shoulder yoke & zipper -->
       <rect x="91" y="47" width="24" height="27" rx="7" fill="${op}" stroke="#0f172a" stroke-width="1.6"/>
-      <line x1="103" y1="48" x2="103" y2="73" stroke="${oa}" stroke-width="1.5" stroke-dasharray="2 2"/>
+      <rect x="92" y="48" width="10" height="25" rx="4" fill="#ffffff" opacity="0.12"/>
+      <line x1="103" y1="48" x2="103" y2="73" stroke="#0f172a" stroke-width="1.2" opacity="0.5"/>
+      <line x1="103" y1="48" x2="103" y2="73" stroke="${oa}" stroke-width="1.2" stroke-dasharray="2 2"/>
 
-      <!-- Harness & carabiner accent -->
+      <!-- Harness, belay loop & side carabiners -->
       <rect x="91" y="67" width="24" height="4.8" rx="2" fill="${os}" stroke="#0f172a" stroke-width="1.1"/>
       <rect x="100" y="66" width="6" height="6.5" rx="1.6" fill="${ga}" stroke="#0f172a" stroke-width="1"/>
+      <ellipse cx="94" cy="74" rx="2.2" ry="3.4" fill="none" stroke="#e2e8f0" stroke-width="1.3"/>
+      <ellipse cx="112" cy="74" rx="2.2" ry="3.4" fill="none" stroke="${ga}" stroke-width="1.3"/>
 
-      <!-- Head & climbing helmet -->
+      <!-- Head & ventilated climbing helmet with headlamp -->
       <circle cx="103" cy="36" r="8.5" fill="#f3d4b8" stroke="#0f172a" stroke-width="1.4"/>
       <path d="M93.5 35 C93.5 26.5 97.5 24.5 103 24.5 C108.5 24.5 112.5 26.5 112.5 35 L110 34 Q103 31.8 96 34 Z"
             fill="${op}" stroke="#0f172a" stroke-width="1.5"/>
+      <rect x="97" y="27" width="3" height="1.3" rx="0.6" fill="#0f172a" opacity="0.55"/>
+      <rect x="106" y="27" width="3" height="1.3" rx="0.6" fill="#0f172a" opacity="0.55"/>
       <rect x="100" y="27.5" width="6" height="3.5" rx="1.3" fill="${oa}" stroke="#0f172a" stroke-width="1"/>
 
       <!-- Scarf neck wrap -->

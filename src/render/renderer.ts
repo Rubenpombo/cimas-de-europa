@@ -353,7 +353,8 @@ export class GameRenderer {
       this.drawTrajectoryArc(ctx, state, worldToScreenY);
     }
 
-    // 8. Articulated Stylized Climber
+    // 8. Articulated Realistic Mountaineer (with wall cast shadow, breath vapor & headlamp)
+    const altitudeRatio = clamp(state.climber.y / Math.max(1, state.mountain.summitY), 0, 1);
     drawClimber(
       ctx,
       state.climber,
@@ -361,10 +362,18 @@ export class GameRenderer {
       state.mountain.holds,
       state.climberStyle ?? DEFAULT_CLIMBER_STYLE,
       state.elapsedSec,
-      worldToScreenY
+      worldToScreenY,
+      {
+        altitudeRatio,
+        fogAlpha: state.activeFogAlpha,
+        windX: state.activeWindX,
+      }
     );
 
-    // 9. Foreground Weather Overlays & Active Hazards (Rockfall, Wind, Rain, Fog, Glare, Ash)
+    // 9. Continuous Mountain-Specific Ambient Atmosphere (Spindrift, Sunlit Dust, Ash, Mist)
+    this.drawAmbientAtmosphere(ctx, state, viewWidth, viewHeight, altitudeRatio);
+
+    // 9.5. Foreground Weather Overlays & Active Hazards (Rockfall, Wind, Rain, Fog, Glare, Ash)
     this.drawForegroundWeatherAndHazards(ctx, state, viewWidth, viewHeight, worldToScreenY);
 
     // 10. Particles & Floating Gameplay Callouts
@@ -376,6 +385,20 @@ export class GameRenderer {
     }
 
     ctx.restore();
+
+    // 11.5. Subtle cinematic alpine depth vignette (frames the vertical wall without dimming holds)
+    const vig = ctx.createRadialGradient(
+      viewWidth * 0.5,
+      viewHeight * 0.48,
+      viewWidth * 0.36,
+      viewWidth * 0.5,
+      viewHeight * 0.5,
+      viewHeight * 0.68
+    );
+    vig.addColorStop(0, 'rgba(2, 6, 23, 0)');
+    vig.addColorStop(1, 'rgba(2, 6, 23, 0.24)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, viewWidth, viewHeight);
 
     // 12. Lightweight First-Time Key-Moment Animation (Screen-space crest & sunburst)
     if (state.cinematic) {
@@ -486,7 +509,7 @@ export class GameRenderer {
       const shortLabel =
         nextGoal.label.length > 22 ? `${nextGoal.label.slice(0, 21)}…` : nextGoal.label;
 
-      if (sy >= 76 && sy <= viewHeight + 24) {
+      if (sy >= 98 && sy <= viewHeight + 24) {
         ctx.strokeStyle = hexWithAlpha(accent, 0.42);
         ctx.lineWidth = 1.2;
         ctx.setLineDash([4, 6]);
@@ -511,25 +534,6 @@ export class GameRenderer {
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
         ctx.fillText(shortLabel, rx - 8, sy + 0.5);
-      } else if (sy < 76) {
-        // Off-screen above: pin compact unobtrusive beacon on top-right below HUD
-        const pinText = `▲ ${shortLabel}`;
-        const textW = Math.ceil(ctx.measureText(pinText).width) + 16;
-        const rx = viewWidth - 36;
-        const py = 84;
-
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-        ctx.strokeStyle = hexWithAlpha(accent, 0.85);
-        ctx.lineWidth = 1.25;
-        ctx.beginPath();
-        ctx.roundRect(rx - textW, py - 9, textW, 18, 9);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#F8FAFC';
-        ctx.textAlign = 'right';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(pinText, rx - 8, py + 0.5);
       }
       ctx.restore();
     }
@@ -801,6 +805,98 @@ export class GameRenderer {
     }
   }
 
+  private drawAmbientAtmosphere(
+    ctx: CanvasRenderingContext2D,
+    state: RenderState,
+    viewWidth: number,
+    viewHeight: number,
+    altitudeRatio: number
+  ): void {
+    const t = state.elapsedSec;
+    const profile = state.mountain.ambientAudioProfile;
+    const windBias = state.activeWindX * 0.25;
+
+    ctx.save();
+
+    if (profile === 'high_glacier' || (profile === 'alpine_wind' && altitudeRatio > 0.35)) {
+      // Wind-driven alpine spindrift snow crystals streaming diagonally across the cliff
+      const count = profile === 'high_glacier' ? 26 : 16;
+      const driftX = (windBias !== 0 ? windBias : -34) * 1.4;
+      for (let i = 0; i < count; i++) {
+        const depth = 0.55 + (i % 3) * 0.3;
+        const px =
+          (((i * 73 + t * (driftX * depth + Math.sin(t * 1.3 + i) * 14)) % (viewWidth + 40)) +
+            (viewWidth + 40)) %
+            (viewWidth + 40) -
+          20;
+        const py =
+          (((i * 107 + t * (28 + (i % 4) * 16) * depth) % (viewHeight + 40)) + (viewHeight + 40)) %
+            (viewHeight + 40) -
+          20;
+        const r = (0.9 + (i % 3) * 0.55) * depth;
+        const alpha = (0.24 + (i % 3) * 0.14) * (profile === 'high_glacier' ? 1 : clamp(altitudeRatio * 1.3, 0.2, 1));
+        ctx.fillStyle = `rgba(241, 245, 249, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (profile === 'volcanic') {
+      // Subtle volcanic ash & warm sunlit pumice flecks drifting in thermal drafts
+      for (let i = 0; i < 16; i++) {
+        const px =
+          (((i * 89 + Math.sin(t * 1.1 + i * 2.1) * 24 + t * (10 + windBias * 0.3)) % (viewWidth + 40)) +
+            (viewWidth + 40)) %
+            (viewWidth + 40) -
+          20;
+        const py =
+          (((i * 127 - t * (18 + (i % 3) * 10)) % (viewHeight + 40)) + (viewHeight + 40)) %
+            (viewHeight + 40) -
+          20;
+        const warm = i % 4 === 0 && state.mountain.id === 'etna';
+        ctx.fillStyle = warm ? 'rgba(251, 146, 60, 0.38)' : 'rgba(226, 232, 240, 0.20)';
+        ctx.beginPath();
+        ctx.arc(px, py, warm ? 1.5 : 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (profile === 'atlantic_storm') {
+      // Fine drifting Highland mist specks between squalls
+      for (let i = 0; i < 18; i++) {
+        const px =
+          (((i * 67 + t * (-28 + windBias * 0.4)) % (viewWidth + 30)) + (viewWidth + 30)) %
+            (viewWidth + 30) -
+          15;
+        const py =
+          (((i * 97 + t * (62 + (i % 4) * 18)) % (viewHeight + 30)) + (viewHeight + 30)) %
+            (viewHeight + 30) -
+          15;
+        ctx.fillStyle = 'rgba(203, 213, 225, 0.24)';
+        ctx.beginPath();
+        ctx.arc(px, py, 1.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // Mediterranean / Dolomite / sunny alpine golden dust motes floating in sunbeams
+      for (let i = 0; i < 16; i++) {
+        const px =
+          (((i * 83 + Math.sin(t * 0.9 + i * 1.7) * 22 + t * (7 + windBias * 0.25)) % (viewWidth + 40)) +
+            (viewWidth + 40)) %
+            (viewWidth + 40) -
+          20;
+        const py =
+          (((i * 119 + Math.cos(t * 0.7 + i) * 16 - t * 9) % (viewHeight + 40)) + (viewHeight + 40)) %
+            (viewHeight + 40) -
+          20;
+        const twinkle = 0.45 + 0.55 * Math.sin(t * 2.4 + i * 1.9);
+        ctx.fillStyle = hexWithAlpha(state.mountain.palette.sunOrMoon, 0.26 * twinkle);
+        ctx.beginPath();
+        ctx.arc(px, py, 1.0 + (i % 2) * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+  }
+
   private drawForegroundWeatherAndHazards(
     ctx: CanvasRenderingContext2D,
     state: RenderState,
@@ -834,26 +930,31 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 2. Scottish squall diagonal rain streaks (Ben Nevis)
+    // 2. Scottish squall diagonal multi-depth rain streaks & rock-splash mist (Ben Nevis)
     if (state.activeSquallIntensity > 0.05) {
       const sq = clamp(state.activeSquallIntensity, 0, 1);
       ctx.save();
       ctx.fillStyle = `rgba(15, 23, 42, ${(sq * 0.16).toFixed(3)})`;
       ctx.fillRect(0, 0, viewWidth, viewHeight);
 
-      ctx.strokeStyle = `rgba(186, 230, 253, ${(0.22 + sq * 0.36).toFixed(3)})`;
-      ctx.lineWidth = 1.3;
-      const count = Math.round(24 + sq * 34);
-      const slantX = -16 - sq * 18;
-      const dropLen = 22 + sq * 16;
-      ctx.beginPath();
-      for (let i = 0; i < count; i++) {
-        const rx = ((i * 79 + t * (190 + (i % 4) * 40)) % (viewWidth + 80)) - 20;
-        const ry = ((i * 113 + t * (560 + (i % 5) * 85)) % (viewHeight + 60)) - 30;
-        ctx.moveTo(rx, ry);
-        ctx.lineTo(rx + slantX * 0.35, ry + dropLen);
+      const slantX = -18 - sq * 20;
+      for (let layer = 0; layer < 2; layer++) {
+        const count = Math.round((layer === 0 ? 20 : 14) + sq * (layer === 0 ? 28 : 18));
+        const dropLen = (layer === 0 ? 20 : 30) + sq * 16;
+        ctx.strokeStyle =
+          layer === 0
+            ? `rgba(186, 230, 253, ${(0.16 + sq * 0.24).toFixed(3)})`
+            : `rgba(224, 242, 254, ${(0.24 + sq * 0.34).toFixed(3)})`;
+        ctx.lineWidth = layer === 0 ? 1.0 : 1.5;
+        ctx.beginPath();
+        for (let i = 0; i < count; i++) {
+          const rx = ((i * (79 + layer * 17) + t * (190 + layer * 80 + (i % 4) * 40)) % (viewWidth + 80)) - 20;
+          const ry = ((i * (113 + layer * 29) + t * (540 + layer * 180 + (i % 5) * 85)) % (viewHeight + 60)) - 30;
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx + slantX * 0.36, ry + dropLen);
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
       ctx.restore();
     }
 
@@ -928,26 +1029,42 @@ export class GameRenderer {
 
           if (sy >= -60 && sy <= viewHeight + 60) {
             ctx.save();
-            // Dust speed trail above falling boulder
-            const trail = ctx.createLinearGradient(hz.x, sy - 46, hz.x, sy);
+            // Cast shadow onto rock face offset from falling boulder
+            ctx.fillStyle = 'rgba(2, 6, 23, 0.34)';
+            ctx.beginPath();
+            ctx.arc(hz.x + 9, sy + 11, hz.radius * 0.92, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Dust plume + trailing grit chips above falling boulder
+            const trail = ctx.createLinearGradient(hz.x, sy - 58, hz.x, sy);
             trail.addColorStop(0, 'rgba(148, 163, 184, 0)');
-            trail.addColorStop(1, 'rgba(148, 163, 184, 0.45)');
+            trail.addColorStop(0.55, 'rgba(148, 163, 184, 0.26)');
+            trail.addColorStop(1, 'rgba(203, 213, 225, 0.48)');
             ctx.fillStyle = trail;
             ctx.beginPath();
-            ctx.moveTo(hz.x - hz.radius * 0.4, sy - 46);
-            ctx.lineTo(hz.x + hz.radius * 0.4, sy - 46);
-            ctx.lineTo(hz.x + hz.radius * 0.9, sy);
-            ctx.lineTo(hz.x - hz.radius * 0.9, sy);
+            ctx.moveTo(hz.x - hz.radius * 0.35, sy - 58);
+            ctx.lineTo(hz.x + hz.radius * 0.35, sy - 58);
+            ctx.lineTo(hz.x + hz.radius * 0.95, sy);
+            ctx.lineTo(hz.x - hz.radius * 0.95, sy);
             ctx.closePath();
             ctx.fill();
 
-            // Tumbling faceted alpine boulder
+            // Trailing rock shards in wake
+            ctx.fillStyle = '#64748B';
+            for (let k = 0; k < 3; k++) {
+              const kx = hz.x + Math.sin(t * 14 + k * 2.3) * (hz.radius * 0.65);
+              const ky = sy - 16 - k * 13;
+              ctx.fillRect(kx - 1.8, ky - 1.8, 3.2, 3.2);
+            }
+
+            // Tumbling sculpted alpine boulder with multi-plane shading & stress crack
             ctx.translate(hz.x, sy);
             ctx.rotate(t * 7.5 + hz.x);
             const r = hz.radius;
-            ctx.fillStyle = '#475569';
-            ctx.strokeStyle = '#0F172A';
-            ctx.lineWidth = 2.2;
+            ctx.fillStyle = '#334155';
+            ctx.strokeStyle = '#0B1324';
+            ctx.lineWidth = 2.0;
+            ctx.lineJoin = 'round';
             ctx.beginPath();
             ctx.moveTo(-r, -r * 0.25);
             ctx.lineTo(-r * 0.45, -r * 0.95);
@@ -959,7 +1076,7 @@ export class GameRenderer {
             ctx.fill();
             ctx.stroke();
 
-            // Sunlit stone facet
+            // Sunlit upper limestone facet
             ctx.fillStyle = '#94A3B8';
             ctx.beginPath();
             ctx.moveTo(-r * 0.45, -r * 0.9);
@@ -968,6 +1085,24 @@ export class GameRenderer {
             ctx.lineTo(-r * 0.85, -r * 0.2);
             ctx.closePath();
             ctx.fill();
+
+            // Shadowed underside plane + fracture vein
+            ctx.fillStyle = 'rgba(2, 6, 23, 0.38)';
+            ctx.beginPath();
+            ctx.moveTo(0, -r * 0.05);
+            ctx.lineTo(r * 0.94, 0.08 * r);
+            ctx.lineTo(r * 0.38, r * 0.88);
+            ctx.lineTo(-r * 0.6, r * 0.68);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.65)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(-r * 0.35, -r * 0.45);
+            ctx.lineTo(0.05 * r, 0.05 * r);
+            ctx.lineTo(r * 0.45, r * 0.38);
+            ctx.stroke();
             ctx.restore();
           }
         }

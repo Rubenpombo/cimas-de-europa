@@ -244,17 +244,25 @@ export class EffectsManager {
 
       switch (p.kind) {
         case 'chalk': {
-          const radius = p.size * (0.75 + t * 1.45);
-          ctx.fillStyle = p.color;
+          // Billowing soft magnesium chalk dust cloud (radial gradient instead of flat dot)
+          const radius = p.size * (0.85 + t * 1.85);
+          const puff = ctx.createRadialGradient(0, 0, radius * 0.1, 0, 0, radius);
+          puff.addColorStop(0, p.color);
+          puff.addColorStop(0.55, p.color);
+          puff.addColorStop(1, 'rgba(248, 250, 252, 0)');
+          ctx.fillStyle = puff;
           ctx.beginPath();
           ctx.arc(0, 0, radius, 0, Math.PI * 2);
           ctx.fill();
           break;
         }
         case 'pebble': {
+          // Faceted angular rock chip with sunlit top bevel & dark outline
           ctx.rotate(p.rotation);
-          ctx.fillStyle = p.color;
           const r = p.size;
+          ctx.fillStyle = p.color;
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+          ctx.lineWidth = 0.75;
           ctx.beginPath();
           ctx.moveTo(-r, -r * 0.5);
           ctx.lineTo(r * 0.3, -r);
@@ -263,20 +271,37 @@ export class EffectsManager {
           ctx.lineTo(-r * 0.8, r * 0.4);
           ctx.closePath();
           ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.85, -r * 0.45);
+          ctx.lineTo(r * 0.28, -r * 0.9);
+          ctx.lineTo(r * 0.15, -r * 0.1);
+          ctx.closePath();
+          ctx.fill();
           break;
         }
         case 'ice': {
+          // Prismatic glittering glacial crystal shard
           ctx.rotate(p.rotation);
           ctx.fillStyle = p.color;
           const r = p.size;
           ctx.beginPath();
-          ctx.moveTo(0, -r * 1.35);
-          ctx.lineTo(r * 0.72, 0);
-          ctx.lineTo(0, r * 1.35);
-          ctx.lineTo(-r * 0.72, 0);
+          ctx.moveTo(0, -r * 1.45);
+          ctx.lineTo(r * 0.74, 0);
+          ctx.lineTo(0, r * 1.45);
+          ctx.lineTo(-r * 0.74, 0);
           ctx.closePath();
           ctx.fill();
-          ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+          ctx.beginPath();
+          ctx.moveTo(0, -r * 1.3);
+          ctx.lineTo(-r * 0.55, 0);
+          ctx.lineTo(0, r * 0.25);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.88)';
           ctx.lineWidth = 0.8;
           ctx.stroke();
           break;
@@ -284,27 +309,35 @@ export class EffectsManager {
         case 'spark': {
           const angle = Math.atan2(-p.vy, p.vx);
           ctx.rotate(angle);
-          const len = p.size * (2.4 - t * 1.2);
+          const len = p.size * (2.5 - t * 1.2);
           ctx.strokeStyle = p.color;
-          ctx.lineWidth = Math.max(1.2, p.size * 0.45 * (1 - t * 0.5));
+          ctx.lineWidth = Math.max(1.2, p.size * 0.48 * (1 - t * 0.5));
           ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.moveTo(-len, 0);
-          ctx.lineTo(len * 0.4, 0);
+          ctx.lineTo(len * 0.45, 0);
           ctx.stroke();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(len * 0.3, 0, Math.max(0.8, p.size * 0.28), 0, Math.PI * 2);
+          ctx.fill();
           break;
         }
         case 'carabiner_spark': {
           ctx.rotate(p.rotation);
-          const r = p.size * (1.25 - t * 0.5);
+          const r = p.size * (1.3 - t * 0.5);
           ctx.fillStyle = p.color;
           ctx.beginPath();
           for (let k = 0; k < 4; k++) {
             const a = (k * Math.PI) / 2;
-            ctx.lineTo(Math.cos(a) * r * 1.6, Math.sin(a) * r * 1.6);
-            ctx.lineTo(Math.cos(a + Math.PI / 4) * r * 0.42, Math.sin(a + Math.PI / 4) * r * 0.42);
+            ctx.lineTo(Math.cos(a) * r * 1.65, Math.sin(a) * r * 1.65);
+            ctx.lineTo(Math.cos(a + Math.PI / 4) * r * 0.38, Math.sin(a + Math.PI / 4) * r * 0.38);
           }
           ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.38, 0, Math.PI * 2);
           ctx.fill();
           break;
         }
